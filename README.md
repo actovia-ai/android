@@ -1,0 +1,59 @@
+# Actovia Android
+
+Native companion to [Actovia desktop](https://github.com/actovia-ai/actovia), built with Kotlin, Jetpack Compose and Material 3 for Android 11 and later. The desktop runs models and tools and owns the conversation history. Keep it running and reachable over your network or Tailscale.
+
+[Download Actovia.apk](https://github.com/actovia-ai/android/releases/latest/download/Actovia.apk) · [Release notes and checksums](https://github.com/actovia-ai/android/releases/latest)
+
+## Connect
+
+1. Set a screen lock on the phone and unlock Actovia.
+2. On the computer, open **Settings → Devices → Pair a device**.
+3. Scan the QR code in the Android app or paste its one-time link. Check the computer name and address before pairing. A paired phone can unlock Actovia on the computer, use its tools and approve requests.
+4. Open the sidebar to search, browse favorites and recent chats, or switch to Philharmonic. Tap the yellow compose button to start a chat or group. Tap the computer name for settings. A wider window keeps the sidebar open.
+
+Long-press a conversation to see its title and available actions. Tap the title above an open chat to refresh or manage it. Use the copy button under a completed reply to copy the original text, including Markdown. The retry button regenerates the latest answer.
+
+Pairing uses the SHA-256 digest of the desktop certificate in the QR code. Each pairing has an isolated HTTPS client. Credentials are encrypted locally with a session key protected by Android Keystore. Cold launch and five minutes in the background require authentication again. Conversation text, drafts and attachments are held in memory. Switching computers, locking the app or losing the process discards local drafts and interrupts live connections. An offline unpair also needs removal in the computer’s Devices list.
+
+## Current scope
+
+- Chat has paginated history, search, favorites, rename and delete, streamed replies, Stop, Markdown, image input, reasoning effort, deep research, tool approval and answer comparison.
+- Philharmonic has a group list, creation and management, paged messages, live updates, questions and round interruption.
+- Settings follows the iOS groups and page order. See below for what is shared with the computer.
+- English and Simplified Chinese. Phone and tablet layouts. No Google Play Services required for QR scanning.
+
+Rich tool and artifact previews, voice, broader file support, workforce and schedule management, health, remote push, widgets and additional translations remain open. Existing desktop versions may identify all paired native phones as iOS in the device registry.
+
+## Settings
+
+| Group | What you can change or inspect |
+| --- | --- |
+| General | Pick one of eight color tones shared with the computer. Haptic feedback stays on the phone. Opt in to reply notifications separately for each computer. |
+| Computer | Switch or pair computers, rename this device, forget a connection or lock Actovia. |
+| AI | Choose a provider and model, refresh the model catalog, replace or remove keys, manage built-in tools, toggle installed skills and MCP servers, and inspect server tools. Install skills and configure MCP servers on the computer. |
+| Behavior | Edit personality and instructions, choose interactive UI frequency, tune conversation summarization, and create, edit, disable, restore or permanently delete stored memories. |
+| Data | Review usage, streaks and top models, inspect recent backups or start a backup on the computer. Manage daily backups and restore files from the desktop. |
+
+Changes to AI and Behavior apply to the computer's chats too. Provider and personality edits use **Save**. Before saving shared settings, the app fetches the current row and merges the edited fields into the affected columns. If you change a provider's endpoint, re-enter or explicitly remove its key. The phone never needs to retrieve the original key.
+
+Reply notifications use Android's local notification channel and contain no message text. Android 13 and later request permission when you enable the feature. Delivery requires an active reply stream while the app is in the background. Locking Actovia, losing the connection, or Android stopping the process ends that stream.
+
+## Development
+
+Open this directory in Android Studio, or set ANDROID_HOME to an Android SDK installation with Platform 36 and Build Tools 36.0.0. The Gradle daemon uses JetBrains Runtime 21. The checked-in Gradle 9.6.0 wrapper validates the distribution checksum.
+
+```sh
+./gradlew testDebugUnitTest lintDebug assembleDebug
+./gradlew connectedDebugAndroidTest   # with a fresh emulator running
+./gradlew assembleRelease             # unsigned, optimized with R8
+```
+
+The debug package uses a separate application ID and key. It can coexist with a release. Its APK is in `app/build/outputs/apk/debug/`. OpenSSL is needed only to prepare a signing identity. No store, developer account or signing secret is needed to build and test locally.
+
+## GitHub releases
+
+Pull requests, pushes to main and manual runs build a debug APK, test, lint and compile the optimized app. A push of a stable version tag additionally signs and publishes a universal APK after the checks pass. See [release setup](RELEASE.md).
+
+[Android signing](https://developer.android.com/studio/publish/app-signing) is required even for APK downloads. The project uses a self-managed key. Device, region and installer policies may affect installation of unverified apps. See [Android developer verification](https://developer.android.com/developer-verification).
+
+The in-app Ody mark uses the light and dark 3× LaunchLogo exports from Actovia iOS. The adaptive launcher icon uses the Actovia brand layers. See [LICENSE](LICENSE).

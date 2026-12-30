@@ -1,0 +1,4 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item><inset android:drawable="@drawable/bindle" android:inset="17%" /></item>
+    <item><inset android:drawable="@drawable/ody" android:inset="17%" /></item>
+</layer-list>

@@ -1,0 +1,448 @@
+package app.yancey.actovia
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.text.SpannableStringBuilder
+import android.text.style.LineHeightSpan
+import androidx.core.net.toUri
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import java.util.Base64
+import android.text.Spanned
+import android.widget.TextView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import io.noties.markwon.AbstractMarkwonPlugin
+import io.noties.markwon.Markwon
+import io.noties.markwon.MarkwonConfiguration
+import io.noties.markwon.core.MarkwonTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun Conversation(room: Room) {
+    val scroll = rememberLazyListState()
+    val renderer = rememberMarkdownRenderer()
+    val feedback = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val nearBottom = with(LocalDensity.current) { 24.dp.roundToPx() }
+    val scope = rememberCoroutineScope()
+    val atEnd by remember(nearBottom) { derivedStateOf { scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset < nearBottom } }
+    val rows = remember(room.lines) { room.lines.visible().asReversed() }
+    val comparisons = remember(rows) { rows.filter { it.attempt == "comparing" }.map { it.id }.toSet() }
+    val canChange = !room.busy && room.loaded && !room.loading && !room.ref.group
+    val canRetry = canChange && rows.any { it.role == "user" }
+    Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+        if (room.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            if (room.loaded && rows.isEmpty() && !room.loading && !room.busy) {
+                Column(Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    OdyMark(56)
+                    Spacer(Modifier.height(14.dp))
+                    Text(stringResource(if (room.ref.group) R.string.group_hint else R.string.ask),
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center)
+                }
+            }
+            // Reverse layout anchors the latest token at the bottom without scrolling on every frame.
+            LazyColumn(
+                Modifier.fillMaxSize(), state = scroll, reverseLayout = true,
+                verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Top),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 6.dp)
+            ) {
+                if (room.running || room.busy) item(key = "thinking") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text(stringResource(R.string.working), Modifier.padding(start = 10.dp),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                itemsIndexed(rows, key = { _, line -> line.id }, contentType = { _, line -> line.role }) { index, line ->
+                    val streaming = (room.running || room.busy) && index == 0
+                    val choose = canChange && line.run in comparisons &&
+                        rows.firstOrNull { it.run == line.run }?.id == line.id
+                    ChatTurn(
+                        line, renderer, streaming,
+                        showAuthor = rows.getOrNull(index + 1)?.role != line.role,
+                        expand = { room.expand(line) },
+                        retry = if (canRetry && index == 0) room::regenerate else null,
+                        choose = if (choose) ({ room.choose(line.run) }) else null
+                    )
+                }
+                if (room.cursor != null) item {
+                    TextButton(onClick = { room.load(older = true) }, enabled = !room.loading && !room.busy) {
+                        Text(stringResource(R.string.older_messages))
+                    }
+                }
+            }
+            if (!atEnd) {
+                FilledTonalIconButton(onClick = { scope.launch { scroll.animateScrollToItem(0) } },
+                    modifier = Modifier.align(Alignment.BottomCenter)) {
+                    Icon(ImageVector.vectorResource(R.drawable.ic_arrow_downward), stringResource(R.string.latest))
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+            room.error?.let { message ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(message, Modifier.weight(1f).heightIn(max = 120.dp).verticalScroll(rememberScrollState()),
+                        color = MaterialTheme.colorScheme.error)
+                    Action(Icons.Rounded.Close, R.string.clear) { room.error = null }
+                }
+            }
+            room.approvals.firstOrNull()?.let { approval ->
+                key(approval.call) { ApprovalCard(approval, room) }
+            }
+            room.lines.lastOrNull { it.question != null }?.let { pending ->
+                Text(stringResource(R.string.reply_pm), style = MaterialTheme.typography.labelMedium)
+                if (pending.options.isNotEmpty()) {
+                    Column(Modifier.heightIn(max = 135.dp).verticalScroll(rememberScrollState())) {
+                        pending.options.forEach { option ->
+                            TextButton(onClick = { room.draft = option }) { Text(option) }
+                        }
+                    }
+                }
+            }
+        }
+        Composer(room) {
+            feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+            room.send()
+            scope.launch { scroll.scrollToItem(0) }
+        }
+    }
+}
+
+// A reversed LazyColumn also reverses siblings inside an item. Keep a turn in a single column.
+@Composable
+internal fun ChatTurn(
+    line: Line,
+    renderer: Markwon,
+    streaming: Boolean,
+    showAuthor: Boolean,
+    expand: () -> Unit,
+    retry: (() -> Unit)?,
+    choose: (() -> Unit)?,
+) {
+    Column {
+        Bubble(line, streaming, renderer, showAuthor, expand)
+        val reply = line.role == "assistant" || line.role == "pm" || line.role == "employee"
+        val copy = reply && !streaming && !line.truncated && line.text.isNotBlank()
+        if (copy || retry != null) ReplyActions(if (copy) line.text else null, retry)
+        if (choose != null) OutlinedButton(onClick = choose) { Text(stringResource(R.string.choose)) }
+    }
+}
+
+@Composable
+private fun Bubble(line: Line, streaming: Boolean, renderer: Markwon, showAuthor: Boolean, expand: () -> Unit) {
+    val user = line.role == "user"
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
+        if (user) {
+            Column(Modifier.padding(start = 32.dp)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh,
+                    RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp))
+                .padding(horizontal = 15.dp, vertical = 10.dp)) {
+                line.picture?.let { Photo(it, 236) }
+                if (line.imageCount > 0 && (line.picture == null || line.imageCount > 1)) Text(stringResource(R.string.images, line.imageCount),
+                    style = MaterialTheme.typography.labelMedium)
+                if (line.text.isNotBlank()) SelectionContainer { Text(line.text) }
+            }
+        } else if (line.role == "toolResult") {
+            var show by remember { mutableStateOf(false) }
+            TextButton(onClick = { show = !show }, enabled = line.text.isNotEmpty()) {
+                Icon(Icons.Rounded.Build, null, Modifier.size(15.dp))
+                Text(line.tool.orEmpty(), Modifier.padding(start = 8.dp))
+            }
+            if (show) SelectionContainer { Text(line.text, style = MaterialTheme.typography.bodySmall) }
+        } else {
+            if (showAuthor) {
+                Row(Modifier.padding(bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OdyMark(23)
+                    val author = when (line.role) {
+                        "pm" -> R.string.pm
+                        "employee" -> R.string.employee
+                        else -> R.string.app_name
+                    }
+                    Text(stringResource(author), Modifier.padding(start = 8.dp),
+                        style = MaterialTheme.typography.titleSmall)
+                }
+            }
+            if (streaming) SelectionContainer { Text(line.text) } else Markdown(line.text, renderer)
+        }
+        if (line.truncated) TextButton(onClick = expand) { Text(stringResource(R.string.full_message)) }
+    }
+}
+
+@Composable
+private fun Photo(base64: String, size: Int) {
+    val bitmap by produceState<android.graphics.Bitmap?>(null, base64) {
+        value = null
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                val bytes = Base64.getDecoder().decode(base64.substringAfter("base64,"))
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                options.inJustDecodeBounds = false
+                while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 1024) {
+                    options.inSampleSize *= 2
+                }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            }.getOrNull()
+        }
+    }
+    bitmap?.let {
+        Image(it.asImageBitmap(), stringResource(R.string.attached),
+            Modifier.padding(6.dp).sizeIn(maxWidth = size.dp, maxHeight = size.dp).clip(RoundedCornerShape(14.dp)))
+    }
+}
+
+@Composable
+private fun ReplyActions(text: String?, regenerate: (() -> Unit)?) {
+    val context = LocalContext.current
+    var copied by remember(text) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1800)
+            copied = false
+        }
+    }
+    Row(Modifier.offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
+        if (text != null) {
+            IconButton(onClick = {
+                val clip = ClipData.newPlainText(context.getString(R.string.app_name), text)
+                clip.description.extras = android.os.PersistableBundle().apply {
+                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                }
+                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                copied = true
+            }) {
+                Icon(if (copied) Icons.Rounded.Check else ImageVector.vectorResource(R.drawable.ic_copy),
+                    stringResource(if (copied) R.string.copied else R.string.copy_reply), Modifier.size(18.dp),
+                    tint = if (copied) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (regenerate != null) {
+            IconButton(onClick = regenerate) {
+                Icon(ImageVector.vectorResource(R.drawable.ic_retry), stringResource(R.string.regenerate),
+                    Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberMarkdownRenderer(): Markwon {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    return remember(context, colors) {
+        Markwon.builder(context).usePlugin(object : AbstractMarkwonPlugin() {
+            override fun configureTheme(builder: MarkwonTheme.Builder) {
+                builder.headingBreakHeight(0)
+                    .headingTextSizeMultipliers(floatArrayOf(1.38f, 1.23f, 1.12f, 1.05f, 1f, 1f))
+                    .linkColor(colors.secondary.toArgb())
+                    .codeBackgroundColor(colors.surfaceContainer.toArgb())
+                    .codeBlockBackgroundColor(colors.surfaceContainer.toArgb())
+                    .blockQuoteColor(colors.secondary.toArgb())
+            }
+            override fun configureConfiguration(builder: MarkwonConfiguration.Builder) {
+                builder.linkResolver { view, link ->
+                    val uri = link.toUri()
+                    if (uri.scheme == "https" || uri.scheme == "http") {
+                        runCatching { view.context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                    }
+                }
+            }
+        }).build()
+    }
+}
+
+// Markwon inserts blank lines between blocks. Shorten those lines without changing the
+// source text, selectable range or the spans for links, headings and list markers.
+internal fun spacedMarkdown(content: Spanned, gap: Int): Spanned {
+    val formatted = SpannableStringBuilder(content)
+    for (i in 1 until formatted.length) {
+        if (formatted[i] == '\n' && formatted[i - 1] == '\n') {
+            formatted.setSpan(LineHeightSpan.Standard(gap), i, i + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+    return formatted
+}
+
+@Composable
+private fun Markdown(text: String, renderer: Markwon) {
+    val style = MaterialTheme.typography.bodyLarge
+    val gap = with(LocalDensity.current) { (style.fontSize.toPx() * .62f).toInt().coerceAtLeast(1) }
+    val formatted by produceState<Spanned?>(null, text, renderer, gap) {
+        value = withContext(Dispatchers.Default) {
+            runCatching { spacedMarkdown(renderer.toMarkdown(text), gap) }.getOrNull()
+        }
+    }
+    val color = MaterialTheme.colorScheme.onSurface.toArgb()
+    val linkColor = MaterialTheme.colorScheme.secondary.toArgb()
+    val content = formatted
+    if (content == null) {
+        SelectionContainer { Text(text) }
+    } else {
+        AndroidView(factory = {
+            TextView(it).apply {
+                textSize = style.fontSize.value
+                includeFontPadding = false
+                setLineSpacing(0f, 1.16f)
+                setTextIsSelectable(true)
+            }
+        }, update = {
+            it.setTextColor(color)
+            it.setLinkTextColor(linkColor)
+            if (it.tag !== content) {
+                renderer.setParsedMarkdown(it, content)
+                it.tag = content
+            }
+        })
+    }
+}
+
+@Composable
+private fun Composer(room: Room, send: () -> Unit) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
+        if (it != null) room.attach(it)
+    }
+    var options by remember { mutableStateOf(false) }
+    val stop = if (room.ref.group) room.running && room.draft.isBlank() else room.busy
+    val ready = room.loaded && !room.busy && !room.decoding && !room.loading && (room.draft.isNotBlank() || room.image != null)
+    val custom = room.options != Options()
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(27.dp),
+        color = colors.surfaceContainerLowest,
+        border = BorderStroke(1.dp, colors.outlineVariant)
+    ) {
+        Column(Modifier.padding(5.dp)) {
+            if (room.image != null || room.decoding) {
+                Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    room.image?.let { Photo(it, 64) }
+                    if (room.decoding) {
+                        Text(stringResource(R.string.preparing), Modifier.padding(12.dp), style = MaterialTheme.typography.labelMedium)
+                    } else {
+                        Action(Icons.Rounded.Close, R.string.clear) { room.image = null }
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                if (!room.ref.group) {
+                    IconButton(onClick = { picker.launch("image/*") }, enabled = !room.busy && !room.decoding) {
+                        Icon(Icons.Rounded.Add, stringResource(R.string.attach),
+                            Modifier.background(colors.surfaceContainer, CircleShape).padding(6.dp).size(21.dp))
+                    }
+                }
+                BasicTextField(
+                    value = room.draft, onValueChange = { room.draft = it }, modifier = Modifier.weight(1f),
+                    readOnly = room.busy, maxLines = 6,
+                    cursorBrush = SolidColor(colors.primary),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+                    decorationBox = { field ->
+                        BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .padding(start = if (room.ref.group) 14.dp else 6.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                            contentAlignment = Alignment.CenterStart) {
+                            val shortHint = room.ref.group || maxWidth < 155.dp * LocalDensity.current.fontScale
+                            if (room.draft.isEmpty()) Text(
+                                stringResource(if (shortHint) R.string.message else R.string.message_actovia),
+                                color = colors.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            field()
+                        }
+                    }
+                )
+                if (!room.ref.group) Box {
+                    IconButton(onClick = { options = true }, enabled = !room.busy) {
+                        Icon(ImageVector.vectorResource(R.drawable.ic_tune), stringResource(R.string.options),
+                            Modifier.background(if (custom) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                                CircleShape).padding(6.dp).size(20.dp))
+                    }
+                    DropdownMenu(options, { options = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.research)) }, onClick = {
+                            room.options = room.options.copy(research = !room.options.research)
+                        }, trailingIcon = { Checkbox(room.options.research, null) })
+                        HorizontalDivider()
+                        Text(stringResource(R.string.effort), Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.labelMedium)
+                        listOf(null, "low", "medium", "high", "xhigh", "max").forEach { effort ->
+                            DropdownMenuItem(
+                                text = { Text(effort ?: stringResource(R.string.default_effort)) },
+                                trailingIcon = { if (room.options.effort == effort) Icon(Icons.Rounded.Check, null) },
+                                onClick = { room.options = room.options.copy(effort = effort); options = false }
+                            )
+                        }
+                    }
+                }
+                FilledIconButton(
+                    onClick = { if (stop) room.stop() else send() }, enabled = stop || ready,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = if (stop) colors.primary else colors.tertiary,
+                        contentColor = if (stop) colors.onPrimary else colors.onTertiary,
+                        disabledContainerColor = colors.surfaceContainer,
+                        disabledContentColor = colors.outline
+                    )
+                ) {
+                    Icon(ImageVector.vectorResource(if (stop) R.drawable.ic_stop else R.drawable.ic_arrow_upward),
+                        stringResource(if (stop) R.string.stop else R.string.send), Modifier.size(22.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApprovalCard(request: Approval, room: Room) {
+    val expired by produceState(request.expires <= System.currentTimeMillis(), request) {
+        delay((request.expires - System.currentTimeMillis()).coerceAtLeast(0))
+        value = true
+    }
+    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Text(stringResource(R.string.approve_title, request.tool), fontWeight = FontWeight.Bold)
+            Text(sanitize(request.summary), Modifier.heightIn(max = 175.dp).verticalScroll(rememberScrollState()),
+                fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+            if (request.truncated) Text(stringResource(R.string.truncated))
+            if (expired) Text(stringResource(R.string.expired)) else Row {
+                TextButton(onClick = { room.answer(request, false) }) { Text(stringResource(R.string.deny)) }
+                Button(onClick = { room.answer(request, true) }, enabled = !request.truncated) {
+                    Text(stringResource(R.string.allow))
+                }
+            }
+        }
+    }
+}
