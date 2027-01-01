@@ -11,18 +11,25 @@ Native companion to [Actovia desktop](https://github.com/actovia-ai/actovia), bu
 3. Scan the QR code in the Android app or paste its one-time link. Check the computer name and address before pairing. A paired phone can unlock Actovia on the computer, use its tools and approve requests.
 4. Open the sidebar to search, browse favorites and recent chats, or switch to Philharmonic. Tap the yellow compose button to start a chat or group. Tap the computer name for settings. A wider window keeps the sidebar open.
 
-Long-press a conversation to see its title and available actions. Tap the title above an open chat to refresh or manage it. Use the copy button under a completed reply to copy the original text, including Markdown. The retry button regenerates the latest answer.
+Long-press a conversation to see its title and available actions. Tap the title above an open chat to refresh or manage it. Use the copy button under a completed reply to copy the Markdown without the suggested follow-ups. The retry button regenerates the latest answer.
 
 Pairing uses the SHA-256 digest of the desktop certificate in the QR code. Each pairing has an isolated HTTPS client. Credentials are encrypted locally with a session key protected by Android Keystore. Cold launch and five minutes in the background require authentication again. Conversation text, drafts and attachments are held in memory. Switching computers, locking the app or losing the process discards local drafts and interrupts live connections. An offline unpair also needs removal in the computer’s Devices list.
 
-## Current scope
+## Current scope on main
 
 - Chat has paginated history, search, favorites, rename and delete, streamed replies, Stop, Markdown, image input, reasoning effort, deep research, tool approval and answer comparison.
 - Philharmonic has a group list, creation and management, paged messages, live updates, questions and round interruption.
 - Settings follows the iOS groups and page order. See below for what is shared with the computer.
 - English and Simplified Chinese. Phone and tablet layouts. No Google Play Services required for QR scanning.
 
-Rich tool and artifact previews, voice, broader file support, workforce and schedule management, health, remote push, widgets and additional translations remain open. Existing desktop versions may identify all paired native phones as iOS in the device registry.
+### Chat additions after v0.1.0
+
+- Tables scroll horizontally on narrow screens. Code blocks have a separate copy action. Tap a suggested follow-up under the latest reply to send it. A schedule suggestion asks the assistant to help schedule the task.
+- Expand a tool to inspect its input, output and web sources. A questionnaire or confirmation sends a chat answer. Tool approvals still require a separate decision.
+- Interactive replies support the base markup format, including sliders, metrics, charts and diagrams. Unsupported blocks fall back to code. Stock cards open TradingView on request. Steps show text only.
+- Tap **Preview** on an artifact to load the renderer from a paired desktop build. The phone runs it in a network-blocked WebView with an in-memory set of static assets. **Code** opens the JSX source, including when a desktop build lacks the preview assets.
+
+Voice, broader file support, workforce and schedule management, health, remote push, widgets and additional translations remain open. Existing desktop versions may identify all paired native phones as iOS in the device registry.
 
 ## Settings
 
@@ -49,6 +56,8 @@ Open this directory in Android Studio, or set ANDROID_HOME to an Android SDK ins
 ```
 
 The debug package uses a separate application ID and key. It can coexist with a release. Its APK is in `app/build/outputs/apk/debug/`. OpenSSL is needed only to prepare a signing identity. No store, developer account or signing secret is needed to build and test locally.
+
+The interactive markup compiler is bundled in `app/src/main/assets/compiler.js`. To refresh it from a desktop checkout with its dependencies installed, run `scripts/refresh-compiler.sh ../actovia` with Bun. Normal builds do not require Bun or a desktop checkout.
 
 ## GitHub releases
 

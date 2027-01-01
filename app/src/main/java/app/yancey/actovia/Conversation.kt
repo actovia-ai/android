@@ -64,7 +64,7 @@ internal fun Conversation(room: Room) {
     val atEnd by remember(nearBottom) { derivedStateOf { scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset < nearBottom } }
     val rows = remember(room.lines) { room.lines.visible().asReversed() }
     val comparisons = remember(rows) { rows.filter { it.attempt == "comparing" }.map { it.id }.toSet() }
-    val canChange = !room.busy && room.loaded && !room.loading && !room.ref.group
+    val canChange = !room.busy && !room.running && room.loaded && !room.loading && !room.ref.group
     val canRetry = canChange && rows.any { it.role == "user" }
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
         if (room.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -101,7 +101,16 @@ internal fun Conversation(room: Room) {
                         showAuthor = rows.getOrNull(index + 1)?.role != line.role,
                         expand = { room.expand(line) },
                         retry = if (canRetry && index == 0) room::regenerate else null,
-                        choose = if (choose) ({ room.choose(line.run) }) else null
+                        choose = if (choose) ({ room.choose(line.run) }) else null,
+                        api = room.api, chat = room.ref.id,
+                        respond = if (index == 0 && canChange && line.attempt != "comparing" &&
+                            line.run !in comparisons && !line.truncated && room.approvals.isEmpty() &&
+                            line.question == null && !room.decoding && room.image == null && room.draft.isEmpty()) {
+                            { text ->
+                                room.respond(text)
+                                scope.launch { scroll.scrollToItem(0) }
+                            }
+                        } else null
                     )
                 }
                 if (room.cursor != null) item {
@@ -157,18 +166,30 @@ internal fun ChatTurn(
     expand: () -> Unit,
     retry: (() -> Unit)?,
     choose: (() -> Unit)?,
+    api: Transport? = null,
+    chat: String? = null,
+    respond: ((String) -> Unit)? = null,
 ) {
+    val reply = line.role in listOf("assistant", "pm", "employee")
+    val content = if (reply && line.text.isNotBlank()) richContent(line.text, streaming) else null
+    val answer = if (!streaming && !line.truncated) respond else null
     Column {
-        Bubble(line, streaming, renderer, showAuthor, expand)
-        val reply = line.role == "assistant" || line.role == "pm" || line.role == "employee"
-        val copy = reply && !streaming && !line.truncated && line.text.isNotBlank()
-        if (copy || retry != null) ReplyActions(if (copy) line.text else null, retry)
+        Bubble(line, streaming, renderer, showAuthor, expand, content, api, chat, answer)
+        val copy = content?.body?.takeIf { !streaming && !line.truncated && it.isNotBlank() }
+        if (copy != null || retry != null) ReplyActions(copy, retry)
         if (choose != null) OutlinedButton(onClick = choose) { Text(stringResource(R.string.choose)) }
+        if (answer != null && content != null && content.suggestions.isNotEmpty() &&
+            content.parts.none { it is ReplyPart.Code && it.language in setOf("actovia-ask", "actovia-confirm") }) {
+            Suggestions(content.suggestions, answer)
+        }
     }
 }
 
 @Composable
-private fun Bubble(line: Line, streaming: Boolean, renderer: Markwon, showAuthor: Boolean, expand: () -> Unit) {
+private fun Bubble(
+    line: Line, streaming: Boolean, renderer: Markwon, showAuthor: Boolean, expand: () -> Unit,
+    content: RichReply?, api: Transport?, chat: String?, respond: ((String) -> Unit)?,
+) {
     val user = line.role == "user"
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
         if (user) {
@@ -179,15 +200,13 @@ private fun Bubble(line: Line, streaming: Boolean, renderer: Markwon, showAuthor
                 line.picture?.let { Photo(it, 236) }
                 if (line.imageCount > 0 && (line.picture == null || line.imageCount > 1)) Text(stringResource(R.string.images, line.imageCount),
                     style = MaterialTheme.typography.labelMedium)
-                if (line.text.isNotBlank()) SelectionContainer { Text(line.text) }
+                if (line.text.isNotBlank()) {
+                    val answer = remember(line.text) { readableAnswer(line.text) }
+                    if (answer != null) Markdown(answer, renderer) else SelectionContainer { Text(line.text) }
+                }
             }
         } else if (line.role == "toolResult") {
-            var show by remember { mutableStateOf(false) }
-            TextButton(onClick = { show = !show }, enabled = line.text.isNotEmpty()) {
-                Icon(Icons.Rounded.Build, null, Modifier.size(15.dp))
-                Text(line.tool.orEmpty(), Modifier.padding(start = 8.dp))
-            }
-            if (show) SelectionContainer { Text(line.text, style = MaterialTheme.typography.bodySmall) }
+            ToolCard(line.tool, line.result?.call, line.result, line.picture, api, chat)
         } else {
             if (showAuthor) {
                 Row(Modifier.padding(bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -201,14 +220,15 @@ private fun Bubble(line: Line, streaming: Boolean, renderer: Markwon, showAuthor
                         style = MaterialTheme.typography.titleSmall)
                 }
             }
-            if (streaming) SelectionContainer { Text(line.text) } else Markdown(line.text, renderer)
+            if (content != null) ReplyBody(content, renderer, streaming, line.run, respond)
+            line.calls.forEach { ToolCard(it.name, it, null, null, api, chat) }
         }
         if (line.truncated) TextButton(onClick = expand) { Text(stringResource(R.string.full_message)) }
     }
 }
 
 @Composable
-private fun Photo(base64: String, size: Int) {
+internal fun Photo(base64: String, size: Int) {
     val bitmap by produceState<android.graphics.Bitmap?>(null, base64) {
         value = null
         value = withContext(Dispatchers.Default) {
@@ -231,7 +251,7 @@ private fun Photo(base64: String, size: Int) {
 }
 
 @Composable
-private fun ReplyActions(text: String?, regenerate: (() -> Unit)?) {
+internal fun ReplyActions(text: String?, regenerate: (() -> Unit)?, code: Boolean = false) {
     val context = LocalContext.current
     var copied by remember(text) { mutableStateOf(false) }
     LaunchedEffect(copied) {
@@ -240,7 +260,7 @@ private fun ReplyActions(text: String?, regenerate: (() -> Unit)?) {
             copied = false
         }
     }
-    Row(Modifier.offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(if (code) Modifier else Modifier.offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
         if (text != null) {
             IconButton(onClick = {
                 val clip = ClipData.newPlainText(context.getString(R.string.app_name), text)
@@ -251,7 +271,7 @@ private fun ReplyActions(text: String?, regenerate: (() -> Unit)?) {
                 copied = true
             }) {
                 Icon(if (copied) Icons.Rounded.Check else ImageVector.vectorResource(R.drawable.ic_copy),
-                    stringResource(if (copied) R.string.copied else R.string.copy_reply), Modifier.size(18.dp),
+                    stringResource(if (copied) R.string.copied else if (code) R.string.copy_code else R.string.copy_reply), Modifier.size(18.dp),
                     tint = if (copied) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -303,8 +323,8 @@ internal fun spacedMarkdown(content: Spanned, gap: Int): Spanned {
 }
 
 @Composable
-private fun Markdown(text: String, renderer: Markwon) {
-    val style = MaterialTheme.typography.bodyLarge
+internal fun Markdown(text: String, renderer: Markwon, compact: Boolean = false) {
+    val style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
     val gap = with(LocalDensity.current) { (style.fontSize.toPx() * .62f).toInt().coerceAtLeast(1) }
     val formatted by produceState<Spanned?>(null, text, renderer, gap) {
         value = withContext(Dispatchers.Default) {

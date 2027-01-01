@@ -44,6 +44,9 @@ private val tools = listOf(
     )
 )
 
+private val toolTitles = tools.flatMap { it.second }.associate { it.name to it.title }
+internal fun toolTitle(name: String) = toolTitles[name]
+
 internal fun LazyListScope.toolsPage(state: SettingsState) {
     val row = state.snapshot ?: return
     val disabled = try { disabledTools(row.column("tools")) } catch (_: UnreadableSettings) {

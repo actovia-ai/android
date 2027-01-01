@@ -1,0 +1,25 @@
+<resources>
+    <string name="schedule_prompt">请帮我安排这项定时任务：%1$s</string>
+    <string name="copy_code">复制代码</string>
+    <string name="code_label">代码</string>
+    <string name="tool_input">输入</string>
+    <string name="tool_output">结果</string>
+    <string name="tool_failed">失败</string>
+    <string name="tool_pending">等待结果</string>
+    <string name="tool_expand">展开详情</string>
+    <string name="tool_collapse">收起详情</string>
+    <string name="tool_artifact">作品</string>
+    <string name="preview">预览</string>
+    <string name="preview_close">关闭</string>
+    <string name="preview_failed">无法预览，请尝试查看代码。</string>
+    <string name="code_failed">无法从电脑加载此作品。</string>
+    <string name="ui_other">其他</string>
+    <string name="ui_note">补充说明</string>
+    <string name="ui_submit">提交</string>
+    <string name="ui_approve">确认</string>
+    <string name="ui_reject">拒绝</string>
+    <string name="ui_yes">已确认</string>
+    <string name="ui_no">已拒绝</string>
+    <string name="ui_chart">在 TradingView 中查看</string>
+    <string name="ui_more">显示更多行</string>
+</resources>

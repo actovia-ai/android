@@ -111,6 +111,8 @@ internal data class Line(
     val options: List<String> = emptyList(),
     val imageCount: Int = 0,
     val picture: String? = null,
+    val calls: List<ToolCall> = emptyList(),
+    val result: ToolResult? = null,
 ) {
     companion object {
         fun parse(row: JSONObject, fallbackRun: String? = null): Line {
@@ -119,7 +121,6 @@ internal data class Line(
             val text = row.string("content") ?: blocks.mapNotNull {
                 when (it.string("type")) {
                     "text" -> it.optJSONObject("file")?.string("name") ?: it.string("text")
-                    "toolCall" -> it.string("name")
                     else -> null
                 }
             }.joinToString("\n").ifBlank { row.string("errorMessage").orEmpty() }
@@ -133,8 +134,10 @@ internal data class Line(
                 pending?.string("questionId"),
                 if (options == null) emptyList() else List(options.length()) { options.getString(it) },
                 blocks.count { it.string("type") == "image" },
-                if (row.getString("role") == "user" && !row.optBoolean("truncated"))
-                    blocks.firstOrNull { it.string("type") == "image" }?.string("data") else null
+                if (!row.optBoolean("truncated") && row.string("role") in setOf("user", "toolResult"))
+                    blocks.firstOrNull { it.string("type") == "image" }?.string("data") else null,
+                if (row.string("role") == "assistant") blocks.mapNotNull(ToolCall::parse) else emptyList(),
+                if (row.string("role") == "toolResult") ToolResult.parse(row, text) else null
             )
         }
     }
@@ -142,7 +145,7 @@ internal data class Line(
 
 internal fun List<Line>.visible(): List<Line> {
     val hidden = filter { it.attempt == "folded" || it.attempt == "hidden" }.mapTo(hashSetOf()) { it.run }
-    return filter { it.run !in hidden && (it.text.isNotBlank() || it.tool != null || it.imageCount > 0 || it.truncated) }
+    return filter { it.run !in hidden }.mergeTools()
 }
 
 internal fun List<Line>.upsert(line: Line): List<Line> {
@@ -180,6 +183,8 @@ internal fun turn(
     if (options.research) tools.put("Deep Research")
     return JSONObject().put("id", chat).put("protocol", 2).put("message", message)
         .put("advancedTools", tools).put("reasoningEffort", options.effort)
+        // Request the base markup vocabulary. Media, layers and datasets require extra renderers.
+        .apply { if (!options.research) put("followUps", true).put("interactiveUI", 2) }
 }
 
 internal data class Approval(

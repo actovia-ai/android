@@ -107,6 +107,15 @@ internal class Transport(val computer: Computer) {
         }
     }
 
+    suspend fun sandboxFile(path: String): ByteArray {
+        require(path == sandboxPage || sandboxAsset.matches(path))
+        return request("artifacts/sandbox/$path", "GET", null, emptyMap(), false) {
+            val source = it.body!!.source()
+            require(!source.request(4L * 1024 * 1024 + 1)) { "Oversized sandbox asset" }
+            source.readByteArray()
+        }
+    }
+
     private suspend fun <T> request(
         path: String, method: String, body: JSONObject?, query: Map<String, String?>,
         streaming: Boolean, consume: (Response) -> T,

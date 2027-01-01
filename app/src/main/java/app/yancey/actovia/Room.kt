@@ -19,7 +19,7 @@ import java.io.EOFException
 import java.util.UUID
 
 internal class Room(private val workspace: Workspace, initial: ThreadRef, fresh: Boolean = false) {
-    private val api = workspace.api
+    internal val api = workspace.api
     private val path = if (initial.group) "$GROUPS/${initial.id}" else "chat/${initial.id}"
     private var page: Job? = null
     private var live: Job? = null
@@ -150,6 +150,13 @@ internal class Room(private val workspace: Workspace, initial: ThreadRef, fresh:
                 loading = false
             }
         }
+    }
+
+    fun respond(text: String) {
+        if (busy || running || loading || !loaded || ref.group || decoding || image != null ||
+            draft.isNotEmpty() || approvals.isNotEmpty()) return
+        draft = text
+        send()
     }
 
     fun send() {

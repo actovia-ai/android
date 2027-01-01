@@ -1,0 +1,25 @@
+<resources>
+    <string name="schedule_prompt">Help me schedule this task — %1$s</string>
+    <string name="copy_code">Copy code</string>
+    <string name="code_label">Code</string>
+    <string name="tool_input">Input</string>
+    <string name="tool_output">Result</string>
+    <string name="tool_failed">Failed</string>
+    <string name="tool_pending">Waiting for a result</string>
+    <string name="tool_expand">Show details</string>
+    <string name="tool_collapse">Hide details</string>
+    <string name="tool_artifact">Artifact</string>
+    <string name="preview">Preview</string>
+    <string name="preview_close">Close</string>
+    <string name="preview_failed">Preview unavailable. Try viewing the code.</string>
+    <string name="code_failed">Could not load this artifact from the computer.</string>
+    <string name="ui_other">Other</string>
+    <string name="ui_note">Note</string>
+    <string name="ui_submit">Submit</string>
+    <string name="ui_approve">Confirm</string>
+    <string name="ui_reject">Decline</string>
+    <string name="ui_yes">Confirmed</string>
+    <string name="ui_no">Declined</string>
+    <string name="ui_chart">Open in TradingView</string>
+    <string name="ui_more">Show more rows</string>
+</resources>
