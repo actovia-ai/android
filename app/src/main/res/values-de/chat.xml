@@ -1,0 +1,48 @@
+<resources>
+    <string name="generated_image">Generiertes Bild</string>
+    <string name="tool_output">Ergebnis</string>
+    <string name="tool_failed">Fehlgeschlagen</string>
+    <string name="tool_artifact">Artefakt</string>
+    <string name="preview_close">Schließen</string>
+    <string name="ui_other">Andere</string>
+    <string name="ui_note">Notiz</string>
+    <string name="ui_submit">Senden</string>
+    <string name="references">Referenzen</string>
+    <string name="turn_sources">Quellen</string>
+    <string name="read_aloud">Vorlesen</string>
+    <string name="schedule_prompt">Hilf mir, diese Aufgabe zu planen: %1$s</string>
+    <string name="copy_code">Code kopieren</string>
+    <string name="code_label">Code</string>
+    <string name="media_unavailable">Bild auf diesem Computer nicht verfügbar</string>
+    <string name="media_failed">Bild konnte nicht geladen werden</string>
+    <string name="tool_input">Eingabe</string>
+    <string name="tool_pending">Warten auf Ergebnis</string>
+    <string name="tool_expand">Details anzeigen</string>
+    <string name="tool_collapse">Details ausblenden</string>
+    <string name="preview">Vorschau</string>
+    <string name="preview_failed">Vorschau nicht verfügbar. Sieh dir den Code an.</string>
+    <string name="code_failed">Das Artefakt konnte nicht vom Computer geladen werden.</string>
+    <string name="ui_approve">Bestätigen</string>
+    <string name="ui_reject">Ablehnen</string>
+    <string name="ui_yes">Bestätigt</string>
+    <string name="ui_no">Abgelehnt</string>
+    <string name="ui_chart">In TradingView öffnen</string>
+    <string name="ui_more">Weitere Zeilen anzeigen</string>
+    <string name="ui_unavailable">Interaktive Karte nicht verfügbar</string>
+    <string name="ui_show_code">Code anzeigen</string>
+    <string name="ui_hide_code">Code ausblenden</string>
+    <plurals name="steps_failed">
+        <item quantity="one">%1$d fehlgeschlagen</item>
+        <item quantity="other">%1$d fehlgeschlagen</item>
+    </plurals>
+    <string name="tool_unfinished">Unvollständig</string>
+    <string name="read_stop">Vorlesen beenden</string>
+    <string name="read_error">Die Antwort konnte nicht vorgelesen werden. Prüfe die Spracheinstellungen auf deinem Computer.</string>
+    <string name="time_now">jetzt</string>
+    <string name="time_minutes">vor %1$d Min.</string>
+    <string name="time_hours">vor %1$d Std.</string>
+    <plurals name="turn_steps">
+        <item quantity="one">%1$d Schritt</item>
+        <item quantity="other">%1$d Schritte</item>
+    </plurals>
+</resources>

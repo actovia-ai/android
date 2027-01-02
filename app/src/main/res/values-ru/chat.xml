@@ -1,0 +1,52 @@
+<resources>
+    <string name="generated_image">Сгенерированное изображение</string>
+    <string name="tool_output">Результат</string>
+    <string name="tool_failed">Ошибка</string>
+    <string name="tool_artifact">Артефакт</string>
+    <string name="preview_close">Закрыть</string>
+    <string name="ui_other">Другое</string>
+    <string name="ui_note">Примечание</string>
+    <string name="ui_submit">Отправить</string>
+    <string name="references">Источники</string>
+    <string name="turn_sources">Источники</string>
+    <string name="read_aloud">Прочитать вслух</string>
+    <string name="schedule_prompt">Помоги запланировать эту задачу: %1$s</string>
+    <string name="copy_code">Скопировать код</string>
+    <string name="code_label">Код</string>
+    <string name="media_unavailable">Изображение недоступно на этом компьютере</string>
+    <string name="media_failed">Не удалось загрузить изображение</string>
+    <string name="tool_input">Ввод</string>
+    <string name="tool_pending">Ожидание результата</string>
+    <string name="tool_expand">Показать подробности</string>
+    <string name="tool_collapse">Скрыть подробности</string>
+    <string name="preview">Предпросмотр</string>
+    <string name="preview_failed">Предпросмотр недоступен. Попробуйте открыть код.</string>
+    <string name="code_failed">Не удалось загрузить артефакт с компьютера.</string>
+    <string name="ui_approve">Подтвердить</string>
+    <string name="ui_reject">Отклонить</string>
+    <string name="ui_yes">Подтверждено</string>
+    <string name="ui_no">Отклонено</string>
+    <string name="ui_chart">Открыть в TradingView</string>
+    <string name="ui_more">Показать больше строк</string>
+    <string name="ui_unavailable">Интерактивная карточка недоступна</string>
+    <string name="ui_show_code">Показать код</string>
+    <string name="ui_hide_code">Скрыть код</string>
+    <plurals name="steps_failed">
+        <item quantity="one">%1$d ошибка</item>
+        <item quantity="few">%1$d ошибки</item>
+        <item quantity="many">%1$d ошибок</item>
+        <item quantity="other">%1$d ошибки</item>
+    </plurals>
+    <string name="tool_unfinished">Не завершено</string>
+    <string name="read_stop">Остановить чтение</string>
+    <string name="read_error">Не удалось прочитать ответ вслух. Проверьте настройки голоса на компьютере.</string>
+    <string name="time_now">сейчас</string>
+    <string name="time_minutes">%1$d мин назад</string>
+    <string name="time_hours">%1$d ч назад</string>
+    <plurals name="turn_steps">
+        <item quantity="one">%1$d шаг</item>
+        <item quantity="few">%1$d шага</item>
+        <item quantity="many">%1$d шагов</item>
+        <item quantity="other">%1$d шага</item>
+    </plurals>
+</resources>

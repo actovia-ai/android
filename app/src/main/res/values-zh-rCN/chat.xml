@@ -2,6 +2,9 @@
     <string name="schedule_prompt">请帮我安排这项定时任务：%1$s</string>
     <string name="copy_code">复制代码</string>
     <string name="code_label">代码</string>
+    <string name="generated_image">生成的图片</string>
+    <string name="media_unavailable">电脑上没有可用的图片</string>
+    <string name="media_failed">图片加载失败</string>
     <string name="tool_input">输入</string>
     <string name="tool_output">结果</string>
     <string name="tool_failed">失败</string>
@@ -22,4 +25,22 @@
     <string name="ui_no">已拒绝</string>
     <string name="ui_chart">在 TradingView 中查看</string>
     <string name="ui_more">显示更多行</string>
+    <string name="ui_unavailable">暂时无法显示这张交互卡片</string>
+    <string name="ui_show_code">查看代码</string>
+    <string name="ui_hide_code">收起代码</string>
+    <string name="references">参考资料</string>
+    <plurals name="steps_failed">
+        <item quantity="other">%1$d 步失败</item>
+    </plurals>
+    <string name="tool_unfinished">未完成</string>
+    <string name="turn_sources">来源</string>
+    <string name="read_aloud">朗读</string>
+    <string name="read_stop">停止朗读</string>
+    <string name="read_error">无法朗读此回复，请检查电脑端的语音设置。</string>
+    <string name="time_now">刚刚</string>
+    <string name="time_minutes">%1$d 分钟前</string>
+    <string name="time_hours">%1$d 小时前</string>
+    <plurals name="turn_steps">
+        <item quantity="other">%1$d 步</item>
+    </plurals>
 </resources>

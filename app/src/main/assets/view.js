@@ -60,7 +60,10 @@ function diagram(parent, props, children) {
     if (type === 'Path') svgNode(svg, 'path', { d: p.d, fill: 'none', stroke })
     else if (type === 'Line') svgNode(svg, 'line', { x1: p.x1, y1: p.y1, x2: p.x2, y2: p.y2, stroke })
     else if (type === 'Label') {
-      svgNode(svg, 'text', { x: p.x, y: p.y, fill: 'currentColor', 'font-size': 12, 'text-anchor': 'middle' }).textContent = p.text
+      svgNode(svg, 'text', {
+        x: p.x, y: p.y, fill: 'currentColor', class: p.tone || 'neutral',
+        'font-size': 12, 'text-anchor': 'middle'
+      }).textContent = p.text
     }
     else if (type === 'Circle') svgNode(svg, 'circle', { cx: p.cx, cy: p.cy, r: p.radius, fill: stroke })
     else if (type === 'Rect') {
@@ -73,10 +76,82 @@ function diagram(parent, props, children) {
   }
 }
 
-function renderUI(source, theme) {
+function glyph(parent, props, icons) {
+  const size = props.size === 'large' ? 28 : props.size === 'small' ? 16 : 21
+  const icon = svgNode(parent, 'svg', {
+    viewBox: '0 0 24 24', fill: 'none', class: 'glyph ' + (props.tone || ''),
+    width: size, height: size, 'aria-hidden': props.label ? 'false' : 'true'
+  })
+  icon.style.width = size + 'px'
+  if (props.label) {
+    icon.setAttribute('role', 'img')
+    icon.setAttribute('aria-label', props.label)
+  }
+  const shapes = Object.prototype.hasOwnProperty.call(icons, props.name) ? icons[props.name] : null
+  if (!shapes) return svgNode(icon, 'circle', {cx:12, cy:12, r:10, stroke:'currentColor'})
+  for (const [tag, attrs] of shapes) {
+    if (!['path','rect','circle','ellipse','line','polygon','polyline'].includes(tag)) continue
+    const converted = {}
+    for (const [key, value] of Object.entries(attrs)) {
+      if (key !== 'key') converted[key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())] = value
+    }
+    svgNode(icon, tag, converted)
+  }
+}
+
+// Keep prose in the compiled UI and the chat in sync. Only local, numbered links
+// are created here. The phone owns all navigation and image loading.
+function decorateSources(root, sources) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const nodes = []
+  while (walker.nextNode()) {
+    const node = walker.currentNode
+    if (node.data.includes('【') && !node.parentElement.closest('svg,button,option,summary,label,a')) nodes.push(node)
+  }
+  for (const node of nodes) {
+    const fragment = document.createDocumentFragment()
+    let offset = 0
+    for (const match of node.data.matchAll(/【[\d,\s]+-source】(?:[ \t]*【[\d,\s]+-source】)*/g)) {
+      fragment.append(node.data.slice(offset, match.index))
+      offset = match.index + match[0].length
+      const group = new Map()
+      for (const rank of match[0].match(/\d+/g) || []) {
+        const item = sources[Number(rank)]
+        if (item) group.set(item.number, item.label)
+      }
+      if (!group.size) continue
+      const [number, label] = group.entries().next().value
+      const link = add(fragment, 'a', null, 'citation')
+      link.href = '/source/' + number
+      link.dataset.source = number
+      add(link, 'i').setAttribute('aria-hidden', 'true')
+      add(link, 'span', label)
+      if (group.size > 1) add(link, 'small', '+' + (group.size - 1))
+    }
+    if (offset) {
+      fragment.append(node.data.slice(offset))
+      node.replaceWith(fragment)
+    }
+  }
+}
+
+window.cardSources = () => Array.from(new Set(Array.from(
+  document.querySelectorAll('.citation'), link => Number(link.dataset.source))))
+window.setCardIcon = (number, data) => {
+  for (const icon of document.querySelectorAll('.citation[data-source="' + number + '"] i')) {
+    icon.style.backgroundImage = 'url(data:image/png;base64,' + data + ')'
+    icon.classList.add('loaded')
+  }
+}
+
+function renderUI(source, theme, icons = {}, sources = {}) {
   document.documentElement.className = theme
   const compiled = compileActoviaUI(source, true)
-  if (!compiled) return
+  if (!compiled) {
+    // Signal the native host without exposing a JavaScript bridge.
+    document.title = 'error=interactive-ui'
+    return
+  }
   const defaults = Object.entries(JSON.parse(compiled).defaults)
   const state = new Map(defaults)
   const updates = []
@@ -86,6 +161,12 @@ function renderUI(source, theme) {
 
   function draw(parent, node) {
     const { type, props: p, children } = node
+    if (p.showIf) {
+      const parentBox = add(parent, 'section')
+      updates.push(() => { parentBox.style.display = number(p.showIf) ? '' : 'none' })
+      parent = parentBox
+    }
+    if (type === 'Icon') return glyph(parent, p, icons)
     if (type === 'Quiz') return quiz(parent, node)
     if (type === 'Diagram') return diagram(parent, p, children)
     if (type === 'Divider') return add(parent, 'hr')
@@ -109,13 +190,29 @@ function renderUI(source, theme) {
     if (['Row','Stack','Grid','Card','Details'].includes(type)) {
       const box = add(parent, type === 'Details' ? 'details' : 'section')
       if (type === 'Details') add(box, 'summary', p.label)
-      if (type === 'Row' || type === 'Grid') box.className = 'row'
+      if (p.gap) {
+        const gap = p.gap === 'small' ? '6px' : p.gap === 'large' ? '18px' : '12px'
+        box.style.gap = gap
+        box.style.setProperty('--gap', gap)
+      }
+      if (type === 'Row' || type === 'Grid') {
+        box.className = 'layout'
+        if (type === 'Grid') {
+          box.classList.add('grid')
+          box.style.setProperty('--cols', p.columns || 2)
+        } else if (children.some(child => child.type === 'Icon')) box.classList.add('icon-row')
+      }
       if (p.title) add(box, 'strong', p.title)
       children.forEach(child => draw(box, child))
       return
     }
-    const title = add(parent, 'div', null, 'row')
-    add(title, 'span', p.label)
+    // Every child of a layout owns one slot. In particular a metric's value must
+    // stay with its label when its formatted currency grows or the phone narrows.
+    parent = add(parent, 'section')
+    const stat = type === 'Metric' || type === 'Progress'
+    if (stat) parent.className = 'stat'
+    const title = stat ? parent : add(parent, 'div', null, 'row')
+    add(title, stat ? 'small' : 'span', p.label)
     if (['Slider', 'Toggle', 'Select', 'RadioGroup'].includes(type)) {
       const toggle = type === 'Toggle'
       const select = type === 'Select' || type === 'RadioGroup'
@@ -185,6 +282,7 @@ function renderUI(source, theme) {
   const nodes = JSON.parse(resolveActoviaUI(compiled, '{}'))
   nodes.forEach(node => draw(document.body, node))
   refresh()
+  decorateSources(document.body, sources)
   window.rendered = true
   new ResizeObserver(() => {
     document.title = 'height=' + document.body.offsetHeight

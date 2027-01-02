@@ -5,6 +5,77 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RichReplyTest {
+    @Test fun codeLanguageNamesMatchDesktopAndIos() {
+        assertEquals("TypeScript", displayCodeLanguage("typescript"))
+        assertEquals("TypeScript", displayCodeLanguage("ts"))
+        assertEquals("TSX", displayCodeLanguage("tsx"))
+        assertEquals("JavaScript", displayCodeLanguage("js"))
+        assertEquals("JSON", displayCodeLanguage("json"))
+        assertEquals("Python", displayCodeLanguage("py"))
+        assertEquals("Shell", displayCodeLanguage("sh"))
+        assertEquals("Objective-C", displayCodeLanguage("objc"))
+        assertEquals("C++", displayCodeLanguage("cpp"))
+        assertEquals("C#", displayCodeLanguage("cs"))
+        assertEquals("Swift", displayCodeLanguage("Swift"))
+        assertEquals("Actovia-ask", displayCodeLanguage("actovia-ask"))
+        assertEquals("CSS", displayCodeLanguage(" CSS "))
+        assertEquals("", displayCodeLanguage(""))
+        assertTrue(isPlainCodeLanguage(""))
+        assertTrue(isPlainCodeLanguage("Plaintext"))
+        assertTrue(isPlainCodeLanguage("text"))
+        assertTrue(isPlainCodeLanguage("txt"))
+        assertFalse(isPlainCodeLanguage("typescript"))
+    }
+
+    @Test fun syntaxHighlightingPreservesTheOriginalSourceAndAdaptsToTheTheme() {
+        for ((language, code) in mapOf(
+            "kt" to "val answer = 42 // 注释",
+            "py" to "def f(x):\n    return x + 1",
+            "ts" to "const x: number = 42",
+            "json" to """{"x":true,"tag":"<b>"}""",
+            "sh" to "echo 'hello' | grep --color",
+            "swift" to "let answer = 42",
+            "diff" to "@@ -1 +1 @@\r\n-before\r\n+after",
+            "postgresql" to "SELECT id FROM messages"
+        )) {
+            val light = highlightCode(code, language, false)
+            val dark = highlightCode(code, language, true)
+            assertEquals(code, light.text)
+            assertEquals(code, dark.text)
+            assertTrue(language, light.spanStyles.size >= 2)
+            assertNotEquals(language, light.spanStyles, dark.spanStyles)
+        }
+        assertTrue(highlightCode("val x = 42", "unknown", true).spanStyles.isEmpty())
+        assertTrue(highlightCode("val x = 42".repeat(2500), "kt", true).spanStyles.isEmpty())
+    }
+
+    @Test fun streamingCodeKeepsColorsOnlyForAnUnchangedPrefix() {
+        val first = highlightCode("val greeting = ", "kt", true)
+        val next = pendingCode("val greeting = \"你好\"", first)
+        assertEquals("val greeting = \"你好\"", next.text)
+        assertEquals(first.spanStyles, next.spanStyles)
+        val rewrite = pendingCode("fun greet()", next)
+        assertEquals("fun greet()", rewrite.text)
+        assertTrue(rewrite.spanStyles.isEmpty())
+    }
+
+    @Test fun generatedImagesRemainInlineAndOnlyUseLocalMediaIds() {
+        val row = JSONObject("""{"id":"r","role":"toolResult","toolName":"image_generation","content":[],
+            "details":{"size":"1536x1024","images":[
+                {"chatId":"chat-1","mediaId":"img-1.png","width":1024,"height":1536},
+                {"chatId":"chat-1","mediaId":"img-2.webp"}]}}""")
+        val result = listOf(Line.parse(row)).transcript().single().body.single().result!!
+        assertEquals("", result.output)
+        assertEquals(listOf("media/chat-1/img-1.png", "media/chat-1/img-2.webp"), result.images.map { it.path() })
+        assertEquals(2f / 3f, result.images.first().ratio)
+        assertEquals(1.5f, result.images.last().ratio)
+        assertNull(result.images.first().copy(chat = "..").path())
+        for (name in listOf("bad.svg", "../other.png", "http://site.com/img.png", "image%2fpath.jpg")) {
+            assertNull(result.images.first().copy(file = name).path())
+        }
+        assertTrue(Line.parse(row.put("isError", true)).result!!.images.isEmpty())
+    }
+
     private val opening = "\n\n```actovia-follow-ups\n"
 
     @Test fun comparisonTableAndSuggestedPromptsAreSeparateFromCopyableBody() {

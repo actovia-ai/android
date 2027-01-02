@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.Base64
@@ -33,6 +34,9 @@ internal class Workspace(
     val api = Transport(computer)
     private var listing: Job? = null
     private val rooms = mutableStateMapOf<String, Room>()
+    private var scheduledChatRefresh: Job? = null
+    var scheduledChatIds by mutableStateOf<Set<String>>(emptySet())
+        private set
     var room by mutableStateOf<Room?>(null)
         private set
     var index by mutableStateOf(Index(emptyList()))
@@ -52,6 +56,7 @@ internal class Workspace(
     var backingUp by mutableStateOf(false)
     var background = false
     val alerts = ReplyAlerts(app, computer.pin)
+    val push = PhonePush(this)
 
     fun openSettings() {
         settings = SettingsState(this).also { it.reload() }
@@ -68,6 +73,7 @@ internal class Workspace(
     init {
         newChat()
         refresh()
+        refreshScheduledChatIds()
         launch {
             // Offline appearance is cosmetic and must never block opening a conversation.
             try {
@@ -128,6 +134,15 @@ internal class Workspace(
             } finally {
                 loading = false
             }
+        }
+    }
+
+    fun refreshScheduledChatIds() {
+        scheduledChatRefresh?.cancel()
+        scheduledChatRefresh = launch {
+            val upcoming = api.json("philharmonic/tasks/upcoming") as JSONArray
+            val recurring = api.json("philharmonic/tasks/recurring") as JSONArray
+            scheduledChatIds = scheduledChatIds(upcoming, recurring)
         }
     }
 

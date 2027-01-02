@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.BufferedReader
 import java.net.URI
 import java.net.URLDecoder
+import java.time.Instant
 import java.util.Base64
 import java.util.UUID
 
@@ -109,11 +110,24 @@ internal data class Line(
     val truncated: Boolean = false,
     val question: String? = null,
     val options: List<String> = emptyList(),
-    val imageCount: Int = 0,
-    val picture: String? = null,
+    val pictures: List<String?> = emptyList(),
     val calls: List<ToolCall> = emptyList(),
     val result: ToolResult? = null,
+    val timestamp: Long? = null,
+    val durationMs: Long? = null,
+    val narrates: Boolean = calls.isNotEmpty() && calls.all { it.name in narratingTools },
 ) {
+    val imageCount get() = pictures.size
+    val picture get() = pictures.firstOrNull()
+    // The desktop also flags a short caption as truncated when only the
+    // base64 image was cut. Fetch the images inline without an extra button.
+    val needsExpansion get() = truncated && (role != "user" || pictures.isEmpty() || '…' in text)
+
+    val citationRanks by lazy(LazyThreadSafetyMode.NONE) {
+        if (role == "assistant" && '【' in text) citationMarkers.findAll(text)
+            .flatMap { it.ranks() }.distinct().toList() else emptyList()
+    }
+
     companion object {
         fun parse(row: JSONObject, fallbackRun: String? = null): Line {
             val id = row.getString("id")
@@ -128,16 +142,18 @@ internal data class Line(
                 it.string("kind") == "question" && it.string("status") == "pending"
             }
             val options = pending?.optJSONArray("options")
+            val withData = !row.optBoolean("truncated") && row.string("role") in setOf("user", "toolResult")
             return Line(
                 id, row.getString("role"), text, row.string("runId") ?: fallbackRun ?: id,
                 row.string("attempt"), row.string("toolName"), row.optBoolean("truncated"),
                 pending?.string("questionId"),
                 if (options == null) emptyList() else List(options.length()) { options.getString(it) },
-                blocks.count { it.string("type") == "image" },
-                if (!row.optBoolean("truncated") && row.string("role") in setOf("user", "toolResult"))
-                    blocks.firstOrNull { it.string("type") == "image" }?.string("data") else null,
+                blocks.filter { it.string("type") == "image" }.map { if (withData) it.string("data") else null },
                 if (row.string("role") == "assistant") blocks.mapNotNull(ToolCall::parse) else emptyList(),
-                if (row.string("role") == "toolResult") ToolResult.parse(row, text) else null
+                if (row.string("role") == "toolResult") ToolResult.parse(row, text) else null,
+                (row.string("createdAt")?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+                    ?: row.optLong("timestamp")).takeIf { it > 0 },
+                row.optLong("durationMs").takeIf { it > 0 }
             )
         }
     }
@@ -145,7 +161,17 @@ internal data class Line(
 
 internal fun List<Line>.visible(): List<Line> {
     val hidden = filter { it.attempt == "folded" || it.attempt == "hidden" }.mapTo(hashSetOf()) { it.run }
-    return filter { it.run !in hidden }.mergeTools()
+    // Older history pages omit runId on the messages following a user question.
+    var current: String? = null
+    return mapNotNull { line ->
+        val run = when {
+            line.role == "user" || line.run != line.id -> line.run
+            line.role == "assistant" || line.role == "toolResult" -> current ?: line.run
+            else -> line.run
+        }
+        current = run
+        if (run in hidden) null else if (line.run == run) line else line.copy(run = run)
+    }.mergeTools()
 }
 
 internal fun List<Line>.upsert(line: Line): List<Line> {

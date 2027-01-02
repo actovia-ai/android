@@ -3,6 +3,7 @@ package app.yancey.actovia
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import android.hardware.biometrics.BiometricPrompt
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -37,17 +38,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) session.openPush(intent)
         enableEdgeToEdge()
         // Keep private conversations out of Overview while allowing intentional sharing.
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
-            ActoviaTheme(session.workspace?.tone ?: Tone.neutral, session.haptics) {
+            ActoviaTheme(session.workspace?.tone ?: Tone.neutral, session.theme, session.haptics) {
                 Surface(Modifier.fillMaxSize()) {
                     App(session, ::authenticate)
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        session.openPush(intent)
     }
 
     override fun onStart() {
@@ -100,8 +107,13 @@ private val appType = Typography().let {
 }
 
 @Composable
-internal fun ActoviaTheme(tone: Tone = Tone.neutral, haptics: Boolean = true, content: @Composable () -> Unit) {
-    val palette = if (isSystemInDarkTheme()) darkColorScheme(
+internal fun ActoviaTheme(tone: Tone = Tone.neutral, theme: ThemeMode = ThemeMode.system, haptics: Boolean = true, content: @Composable () -> Unit) {
+    val night = when (theme) {
+        ThemeMode.system -> isSystemInDarkTheme()
+        ThemeMode.light -> false
+        ThemeMode.dark -> true
+    }
+    val palette = if (night) darkColorScheme(
         surface = Color(0xFF191814), background = Color(0xFF191814),
         primary = Color(0xFFFFD361), onPrimary = Color(0xFF302408),
         secondaryContainer = Color(0xFF534623), onSecondaryContainer = Color(0xFFFFE5A7),
@@ -128,7 +140,7 @@ internal fun ActoviaTheme(tone: Tone = Tone.neutral, haptics: Boolean = true, co
     )
     val feedback = if (haptics) androidx.compose.ui.platform.LocalHapticFeedback.current else SilentFeedback
     CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides feedback) {
-        MaterialTheme(colorScheme = tone.colors(palette, isSystemInDarkTheme()), typography = appType, content = content)
+        MaterialTheme(colorScheme = tone.colors(palette, night), typography = appType, content = content)
     }
 }
 
@@ -148,6 +160,7 @@ private fun App(session: SessionModel, authenticate: () -> Unit) {
     val settings = workspace?.settings
     var pairing by remember(workspace) { mutableStateOf(false) }
     val snackbar = remember(workspace) { SnackbarHostState() }
+    if (workspace != null) PhonePushPrompt(workspace, !pairing && settings == null && !session.busy)
     val note = session.error ?: workspace?.note
     LaunchedEffect(note) {
         if (note != null) {

@@ -19,3 +19,6 @@ bun build "$temp/bundle.ts" --format=iife --target=browser --minify --outfile "$
   echo ' */'
   cat "$temp/compiled.js"
 } > "$assets/compiler.js"
+
+# The same MIT-licensed catalog the desktop loads. Its header includes the license.
+gzip -cn9 "$desktop/src/renderer/assets/icons/interactive-hugeicons.catalog" > "$assets/icons.catalog.gz"

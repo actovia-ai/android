@@ -2,6 +2,9 @@
     <string name="schedule_prompt">Help me schedule this task — %1$s</string>
     <string name="copy_code">Copy code</string>
     <string name="code_label">Code</string>
+    <string name="generated_image">Generated image</string>
+    <string name="media_unavailable">Image unavailable on this computer</string>
+    <string name="media_failed">Could not load image</string>
     <string name="tool_input">Input</string>
     <string name="tool_output">Result</string>
     <string name="tool_failed">Failed</string>
@@ -22,4 +25,24 @@
     <string name="ui_no">Declined</string>
     <string name="ui_chart">Open in TradingView</string>
     <string name="ui_more">Show more rows</string>
+    <string name="ui_unavailable">Interactive card unavailable</string>
+    <string name="ui_show_code">Show code</string>
+    <string name="ui_hide_code">Hide code</string>
+    <string name="references">References</string>
+    <plurals name="steps_failed">
+        <item quantity="one">%1$d failed</item>
+        <item quantity="other">%1$d failed</item>
+    </plurals>
+    <string name="tool_unfinished">Incomplete</string>
+    <string name="turn_sources">Sources</string>
+    <string name="read_aloud">Read aloud</string>
+    <string name="read_stop">Stop reading</string>
+    <string name="read_error">Could not read this reply. Check Voice settings on your computer.</string>
+    <string name="time_now">now</string>
+    <string name="time_minutes">%1$dm ago</string>
+    <string name="time_hours">%1$dh ago</string>
+    <plurals name="turn_steps">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
 </resources>

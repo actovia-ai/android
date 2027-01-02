@@ -95,4 +95,5 @@
     <string name="message_actovia">Message Actovia</string>
     <string name="results">Search results</string>
     <string name="groups">Groups</string>
+    <string name="scheduled">Scheduled</string>
 </resources>

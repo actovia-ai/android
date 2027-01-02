@@ -1,9 +1,13 @@
 package app.yancey.actovia
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.util.Base64
 import android.view.View
 import android.webkit.*
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,6 +18,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,7 +29,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.*
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 
 internal const val sandboxPage = "src/renderer/sub-apps/artifacts/index.html"
 internal val sandboxAsset = Regex("""assets/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,180}\.(?:css|m?js)""")
@@ -144,16 +152,39 @@ internal fun MarkupCard(part: ReplyPart.Code) {
             listOf("ui.html", "compiler.js", "view.js").associateWith { assets.open(it).use { stream -> stream.readBytes() } }
         }
     }
+    val icons by produceState<String?>(null, assets, part.text) {
+        value = withContext(Dispatchers.IO) {
+            // An unavailable glyph should never prevent reading the rest of the document.
+            runCatching { MarkupIcons.forMarkup(assets, part.text) }.getOrDefault("{}")
+        }
+    }
     var failed by remember(part) { mutableStateOf(false) }
     var height by remember(part) { mutableIntStateOf(120) }
     val theme = if (isSystemInDarkTheme()) "dark" else "light"
     if (failed) {
-        CodeBlock(part.language, part.text)
+        MarkupFallback(part)
         return
     }
     val page = files ?: return
+    val shapes = icons ?: return
+    val citations = LocalCitations.current
+    val badges = remember(part.text, citations) {
+        val data = JSONObject()
+        if (citations != null) {
+            for (rank in citationMarkers.findAll(part.text).flatMap { it.ranks() }.distinct()) {
+                val number = citations.references[rank] ?: continue
+                val source = citations.sources[number - 1]
+                data.put(rank.toString(), JSONObject().put("number", number).put("label", source.badgeLabel))
+            }
+        }
+        data.toString()
+    }
+    val script = remember(part.text, theme, shapes, badges) {
+        "renderUI(${JSONObject.quote(part.text)}, '$theme', JSON.parse(${JSONObject.quote(shapes)}), " +
+            "JSON.parse(${JSONObject.quote(badges)}))"
+    }
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        OfflinePage("ui.html", page, "renderUI(${JSONObject.quote(part.text)}, '$theme')",
+        OfflinePage("ui.html", page, script,
             Modifier.fillMaxWidth().height(height.dp), { failed = true }) {
             height = it.coerceIn(64, 3200)
         }
@@ -181,17 +212,39 @@ private fun BrowserContent(
     failure: () -> Unit, size: ((Int) -> Unit)?,
 ) {
     val artifact = page == sandboxPage
+    val citations = if (artifact) null else LocalCitations.current
+    val icons = LocalSiteIcons.current
     val origin = if (artifact) "https://artifact.invalid/" else "https://ui.invalid/"
     var loaded by remember { mutableStateOf(false) }
     var view by remember { mutableStateOf<WebView?>(null) }
-    AndroidView(modifier = modifier, factory = { context ->
+    // AndroidView normally delivers moves after the drawer has already claimed a
+    // horizontal swipe. Decide on the initial pass, leaving vertical drags to the list.
+    val touch = if (artifact) modifier else modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val parent = view?.parent ?: return@awaitEachGesture
+            while (true) {
+                val point = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                if (point == null || !point.pressed) break
+                val delta = point.position - down.position
+                if (delta.getDistance() < viewConfiguration.touchSlop) continue
+                if (abs(delta.x) > abs(delta.y)) parent.requestDisallowInterceptTouchEvent(true)
+                break
+            }
+        }
+    }
+    AndroidView(modifier = touch, factory = { context ->
         WebView(context).apply {
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-            // The bundled UI reports layout changes (for example, quiz feedback) via its
-            // document title. Never attach a chrome client to the model's artifact.
+            // The bundled UI reports layout changes and compile failures via its document title.
+            // Never attach a chrome client to the model's artifact.
             if (!artifact && size != null) webChromeClient = object : WebChromeClient() {
                 override fun onReceivedTitle(web: WebView, title: String?) {
+                    if (title == "error=interactive-ui") {
+                        failure()
+                        return
+                    }
                     title?.removePrefix("height=")?.toIntOrNull()?.takeIf { it > 0 }?.let(size)
                 }
             }
@@ -205,7 +258,13 @@ private fun BrowserContent(
                 javaScriptEnabled = true
             }
             webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val url = request.url.toString()
+                    val number = url.removePrefix(origin + "source/").toIntOrNull()
+                    if (citations != null && request.isForMainFrame && request.hasGesture() &&
+                        number != null && number in citations.references.values) citations.show(number)
+                    return true
+                }
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
                     val url = request.url.toString()
                     val path = url.removePrefix(origin)
@@ -237,6 +296,29 @@ private fun BrowserContent(
             loadUrl(origin + page)
         }
     }, onRelease = { it.destroy() })
+    LaunchedEffect(loaded, icons, citations) {
+        if (!loaded || citations == null) return@LaunchedEffect
+        val pageView = view ?: return@LaunchedEffect
+        // Only the local card renderer can ask for numbered icons. No network or
+        // bridge is exposed to the document, and late icons preserve slider state.
+        val ids = suspendCancellableCoroutine<String> { result ->
+            pageView.evaluateJavascript("window.cardSources?.() || []") { result.resumeWith(Result.success(it)) }
+        }
+        val numbers = runCatching { org.json.JSONArray(ids) }.getOrNull() ?: return@LaunchedEffect
+        for (i in 0 until numbers.length()) {
+            val number = numbers.optInt(i)
+            val source = citations.sources.getOrNull(number - 1) ?: continue
+            launch(Dispatchers.Main.immediate) {
+                val bitmap = icons.load(source.host) ?: return@launch
+                val data = withContext(Dispatchers.Default) {
+                    val bytes = ByteArrayOutputStream()
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)
+                    Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+                }
+                pageView.evaluateJavascript("window.setCardIcon($number, '$data')", null)
+            }
+        }
+    }
     LaunchedEffect(loaded) {
         if (loaded) {
             var status = 0

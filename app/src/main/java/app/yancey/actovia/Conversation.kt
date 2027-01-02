@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.text.SpannableStringBuilder
+import android.text.Spannable
+import android.text.method.LinkMovementMethod
 import android.text.style.LineHeightSpan
 import androidx.core.net.toUri
 import android.graphics.BitmapFactory
@@ -62,8 +64,18 @@ internal fun Conversation(room: Room) {
     val nearBottom = with(LocalDensity.current) { 24.dp.roundToPx() }
     val scope = rememberCoroutineScope()
     val atEnd by remember(nearBottom) { derivedStateOf { scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset < nearBottom } }
-    val rows = remember(room.lines) { room.lines.visible().asReversed() }
-    val comparisons = remember(rows) { rows.filter { it.attempt == "comparing" }.map { it.id }.toSet() }
+    val rows = remember(room.lines, room.olderSources) { room.lines.transcript(room.olderSources).asReversed() }
+    val speech = rememberReadAloud(room, renderer)
+    var panel by remember(room) { mutableStateOf<TurnPanel?>(null) }
+    val active = room.running || room.busy
+    panel?.let { selection ->
+        val turn = rows.firstOrNull { it.id == selection.id }
+        if (turn == null || room.approvals.isNotEmpty()) {
+            LaunchedEffect(selection) { panel = null }
+        } else TurnDetails(turn, selection, active && rows.firstOrNull()?.id == turn.id,
+            expand = { room.expand(it) }, close = { panel = null })
+    }
+    val comparisons = remember(rows) { rows.filter { it.body.firstOrNull()?.attempt == "comparing" }.map { it.id }.toSet() }
     val canChange = !room.busy && !room.running && room.loaded && !room.loading && !room.ref.group
     val canRetry = canChange && rows.any { it.role == "user" }
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
@@ -85,27 +97,27 @@ internal fun Conversation(room: Room) {
                 verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.Top),
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 6.dp)
             ) {
-                if (room.running || room.busy) item(key = "thinking") {
+                if (active && rows.firstOrNull()?.liveSteps() != true) item(key = "thinking") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                         Text(stringResource(R.string.working), Modifier.padding(start = 10.dp),
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                itemsIndexed(rows, key = { _, line -> line.id }, contentType = { _, line -> line.role }) { index, line ->
-                    val streaming = (room.running || room.busy) && index == 0
-                    val choose = canChange && line.run in comparisons &&
-                        rows.firstOrNull { it.run == line.run }?.id == line.id
-                    ChatTurn(
-                        line, renderer, streaming,
-                        showAuthor = rows.getOrNull(index + 1)?.role != line.role,
-                        expand = { room.expand(line) },
-                        retry = if (canRetry && index == 0) room::regenerate else null,
-                        choose = if (choose) ({ room.choose(line.run) }) else null,
-                        api = room.api, chat = room.ref.id,
-                        respond = if (index == 0 && canChange && line.attempt != "comparing" &&
-                            line.run !in comparisons && !line.truncated && room.approvals.isEmpty() &&
-                            line.question == null && !room.decoding && room.image == null && room.draft.isEmpty()) {
+                itemsIndexed(rows, key = { _, turn -> turn.id }, contentType = { _, turn -> turn.role }) { index, turn ->
+                    val latest = index == 0
+                    val choose = canChange && turn.run in comparisons &&
+                        rows.firstOrNull { it.run == turn.run }?.id == turn.id
+                    TurnContent(
+                        turn, renderer, active && latest,
+                        showAuthor = rows.getOrNull(index + 1)?.role != turn.role,
+                        expand = { room.expand(it) },
+                        retry = if (canRetry && latest && turn.role != "user") room::regenerate else null,
+                        choose = if (choose) ({ room.choose(turn.run) }) else null,
+                        api = room.api, chat = room.ref.id, speech = speech, open = { panel = it },
+                        respond = if (latest && canChange && turn.run !in comparisons && !turn.truncated &&
+                            turn.body.none { it.question != null || it.attempt == "comparing" } &&
+                            room.approvals.isEmpty() && !room.decoding && room.image == null && room.draft.isEmpty()) {
                             { text ->
                                 room.respond(text)
                                 scope.launch { scroll.scrollToItem(0) }
@@ -158,29 +170,55 @@ internal fun Conversation(room: Room) {
 
 // A reversed LazyColumn also reverses siblings inside an item. Keep a turn in a single column.
 @Composable
-internal fun ChatTurn(
-    line: Line,
+internal fun TurnContent(
+    turn: ChatTurnModel,
     renderer: Markwon,
     streaming: Boolean,
     showAuthor: Boolean,
-    expand: () -> Unit,
+    expand: (Line) -> Unit,
     retry: (() -> Unit)?,
     choose: (() -> Unit)?,
     api: Transport? = null,
     chat: String? = null,
+    speech: ReadAloud? = null,
+    open: (TurnPanel) -> Unit = {},
     respond: ((String) -> Unit)? = null,
 ) {
-    val reply = line.role in listOf("assistant", "pm", "employee")
-    val content = if (reply && line.text.isNotBlank()) richContent(line.text, streaming) else null
-    val answer = if (!streaming && !line.truncated) respond else null
+    val answer = if (!streaming && !turn.truncated) respond else null
     Column {
-        Bubble(line, streaming, renderer, showAuthor, expand, content, api, chat, answer)
-        val copy = content?.body?.takeIf { !streaming && !line.truncated && it.isNotBlank() }
-        if (copy != null || retry != null) ReplyActions(copy, retry)
+        if (turn.steps.isNotEmpty()) {
+            TimelineButton(turn, streaming && turn.liveSteps()) { open(TurnPanel(turn.id)) }
+        }
+        val replies = mutableListOf<RichReply>()
+        val showPanel by rememberUpdatedState(open)
+        val citations = remember(turn.id, turn.references, turn.sources) {
+            Citations(turn.references, turn.sources) { number -> showPanel(TurnPanel(turn.id, sources = true, number)) }
+        }
+        var hasAuthor = false
+        for ((i, line) in turn.body.withIndex()) key(line.id) {
+            if (i > 0) Spacer(Modifier.height(12.dp))
+            val reply = line.role == "assistant" || line.role == "pm" || line.role == "employee"
+            val live = streaming && i == turn.body.lastIndex
+            val content = if (reply && line.text.isNotBlank()) richContent(line.text, live) else null
+            if (content != null) replies += content
+            CompositionLocalProvider(LocalCitations provides citations) {
+                Bubble(line, live, renderer, showAuthor && !hasAuthor, { expand(line) }, content, api, chat, answer)
+            }
+            if (reply) hasAuthor = true
+        }
+        val complete = !streaming && !turn.truncated && replies.size == turn.body.count {
+            it.role != "user" && it.role != "toolResult" && it.text.isNotBlank()
+        }
+        val copy = if (complete) replies.joinToString("\n\n") { it.body }.takeIf { it.isNotBlank() } else null
+        if (copy != null || retry != null) {
+            ReplyActions(copy, retry, turn = turn, speech = speech?.takeIf { replies.any(RichReply::canSpeak) },
+                onSources = { open(TurnPanel(turn.id, sources = true)) })
+        }
         if (choose != null) OutlinedButton(onClick = choose) { Text(stringResource(R.string.choose)) }
-        if (answer != null && content != null && content.suggestions.isNotEmpty() &&
-            content.parts.none { it is ReplyPart.Code && it.language in setOf("actovia-ask", "actovia-confirm") }) {
-            Suggestions(content.suggestions, answer)
+        if (answer != null && complete && replies.none { reply ->
+            reply.parts.any { it is ReplyPart.Code && it.language in setOf("actovia-ask", "actovia-confirm") }
+        }) {
+            replies.lastOrNull()?.suggestions?.takeIf { it.isNotEmpty() }?.let { Suggestions(it, answer) }
         }
     }
 }
@@ -197,9 +235,10 @@ private fun Bubble(
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh,
                     RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp))
                 .padding(horizontal = 15.dp, vertical = 10.dp)) {
-                line.picture?.let { Photo(it, 236) }
-                if (line.imageCount > 0 && (line.picture == null || line.imageCount > 1)) Text(stringResource(R.string.images, line.imageCount),
-                    style = MaterialTheme.typography.labelMedium)
+                if (line.imageCount > 0) {
+                    if (chat != null && api != null) AttachedImages(api, chat, line)
+                    else line.picture?.let { Photo(it, 236) }
+                }
                 if (line.text.isNotBlank()) {
                     val answer = remember(line.text) { readableAnswer(line.text) }
                     if (answer != null) Markdown(answer, renderer) else SelectionContainer { Text(line.text) }
@@ -221,9 +260,8 @@ private fun Bubble(
                 }
             }
             if (content != null) ReplyBody(content, renderer, streaming, line.run, respond)
-            line.calls.forEach { ToolCard(it.name, it, null, null, api, chat) }
         }
-        if (line.truncated) TextButton(onClick = expand) { Text(stringResource(R.string.full_message)) }
+        if (line.needsExpansion) TextButton(onClick = expand) { Text(stringResource(R.string.full_message)) }
     }
 }
 
@@ -251,7 +289,10 @@ internal fun Photo(base64: String, size: Int) {
 }
 
 @Composable
-internal fun ReplyActions(text: String?, regenerate: (() -> Unit)?, code: Boolean = false) {
+internal fun ReplyActions(
+    text: String?, regenerate: (() -> Unit)?, code: Boolean = false,
+    turn: ChatTurnModel? = null, speech: ReadAloud? = null, onSources: () -> Unit = {},
+) {
     val context = LocalContext.current
     var copied by remember(text) { mutableStateOf(false) }
     LaunchedEffect(copied) {
@@ -260,10 +301,12 @@ internal fun ReplyActions(text: String?, regenerate: (() -> Unit)?, code: Boolea
             copied = false
         }
     }
-    Row(if (code) Modifier else Modifier.offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
+    val button = if (code) Modifier else Modifier.size(width = 38.dp, height = 48.dp)
+    Row(if (code) Modifier else Modifier.offset(x = (-10).dp), verticalAlignment = Alignment.CenterVertically) {
         if (text != null) {
-            IconButton(onClick = {
-                val clip = ClipData.newPlainText(context.getString(R.string.app_name), text)
+            IconButton(modifier = button, onClick = {
+                val copy = turn?.copyAnswer(text, context.getString(R.string.references)) ?: text
+                val clip = ClipData.newPlainText(context.getString(R.string.app_name), copy)
                 clip.description.extras = android.os.PersistableBundle().apply {
                     putBoolean("android.content.extra.IS_SENSITIVE", true)
                 }
@@ -275,11 +318,18 @@ internal fun ReplyActions(text: String?, regenerate: (() -> Unit)?, code: Boolea
                     tint = if (copied) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        if (speech != null && text != null && turn != null && turn.hasAnswer) {
+            SpeakButton(speech, turn.id, text, button)
+        }
         if (regenerate != null) {
-            IconButton(onClick = regenerate) {
+            IconButton(modifier = button, onClick = regenerate) {
                 Icon(ImageVector.vectorResource(R.drawable.ic_retry), stringResource(R.string.regenerate),
                     Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+        if (text != null && turn != null && turn.hasAnswer) {
+            if (turn.sources.isNotEmpty()) SourceButton(turn.sources, onSources)
+            turn.timestamp?.let { GeneratedTime(it) }
         }
     }
 }
@@ -325,26 +375,71 @@ internal fun spacedMarkdown(content: Spanned, gap: Int): Spanned {
 @Composable
 internal fun Markdown(text: String, renderer: Markwon, compact: Boolean = false) {
     val style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
+    val citations = if ('【' in text) LocalCitations.current else null
+    if (citations == null) {
+        MarkdownText(text, renderer, style, null, null)
+    } else BoxWithConstraints {
+        val colors = MaterialTheme.colorScheme
+        val badgeStyle = BadgeStyle(with(LocalDensity.current) { style.fontSize.toPx() }, constraints.maxWidth,
+            colors.surfaceContainerHigh.toArgb(), colors.onSurface.toArgb(), colors.onSurfaceVariant.toArgb())
+        MarkdownText(text, renderer, style, citations, badgeStyle)
+    }
+}
+
+@Composable
+private fun MarkdownText(text: String, renderer: Markwon, style: androidx.compose.ui.text.TextStyle,
+    citations: Citations?, badgeStyle: BadgeStyle?) {
     val gap = with(LocalDensity.current) { (style.fontSize.toPx() * .62f).toInt().coerceAtLeast(1) }
-    val formatted by produceState<Spanned?>(null, text, renderer, gap) {
+    val formatted by produceState<Spanned?>(null, text, renderer, gap, citations, badgeStyle) {
         value = withContext(Dispatchers.Default) {
-            runCatching { spacedMarkdown(renderer.toMarkdown(text), gap) }.getOrNull()
+            runCatching {
+                val parsed = renderer.toMarkdown(text)
+                val body = if (citations == null || badgeStyle == null) parsed
+                    else citationSpans(parsed, citations, badgeStyle)
+                spacedMarkdown(body, gap)
+            }.getOrNull()
         }
     }
     val color = MaterialTheme.colorScheme.onSurface.toArgb()
     val linkColor = MaterialTheme.colorScheme.secondary.toArgb()
     val content = formatted
     if (content == null) {
-        SelectionContainer { Text(text) }
+        SelectionContainer { Text(if (citations == null) text else text.replace(citationMarkers, "")) }
     } else {
+        var target by remember { mutableStateOf<TextView?>(null) }
+        if (citations != null) {
+            val loader = LocalSiteIcons.current
+            LaunchedEffect(content, loader, target) {
+                val view = target ?: return@LaunchedEffect
+                val displayed = view.text as? Spannable ?: return@LaunchedEffect
+                val badges = displayed.getSpans(0, displayed.length, CitationBadge::class.java)
+                for ((host, group) in badges.groupBy { it.host }) launch(Dispatchers.Main.immediate) {
+                    val icon = loader.load(host) ?: return@launch
+                    if (view.text !== displayed) return@launch
+                    // A selectable TextView caches drawn paragraphs. Notify its span
+                    // watcher so the cached line is redrawn without replacing the text.
+                    group.forEach { badge ->
+                        badge.icon = icon
+                        displayed.setSpan(badge, displayed.getSpanStart(badge), displayed.getSpanEnd(badge),
+                            displayed.getSpanFlags(badge))
+                    }
+                }
+            }
+        }
         AndroidView(factory = {
             TextView(it).apply {
                 textSize = style.fontSize.value
                 includeFontPadding = false
                 setLineSpacing(0f, 1.16f)
                 setTextIsSelectable(true)
+                // Selectable text installs its own movement method, preventing Markwon
+                // from installing the link handler for citations and normal links.
+                movementMethod = object : LinkMovementMethod() {
+                    override fun canSelectArbitrarily() = true
+                }
             }
         }, update = {
+            if (citations != null) target = it
             it.setTextColor(color)
             it.setLinkTextColor(linkColor)
             if (it.tag !== content) {

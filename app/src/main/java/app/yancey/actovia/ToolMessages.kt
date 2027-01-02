@@ -20,18 +20,42 @@ internal data class ToolCall(val id: String, val name: String, val summary: Stri
 }
 
 internal data class Artifact(val id: String, val chat: String?, val title: String?, val code: String?)
-internal data class SourceLink(val title: String, val host: String, val link: String)
+internal data class GeneratedImage(val chat: String?, val file: String?, val ratio: Float) {
+    fun path(): String? {
+        if (chat == null || file == null || !chatId.matches(chat) || !mediaFile.matches(file)) return null
+        return "media/$chat/$file"
+    }
 
-private fun sourceLink(value: JSONObject): SourceLink? {
-    val link = value.string("link") ?: value.string("url") ?: return null
+    companion object {
+        private val chatId = Regex("[A-Za-z0-9-]{1,64}")
+        private val mediaFile = Regex("""[A-Za-z0-9-]{1,64}\.(?:png|jpe?g|webp)""")
+
+        fun parse(image: JSONObject, size: String?): GeneratedImage {
+            val width = image.optInt("width", size?.substringBefore('x')?.toIntOrNull() ?: 0)
+            val height = image.optInt("height", size?.substringAfter('x')?.toIntOrNull() ?: 0)
+            val ratio = if (width > 0 && height > 0) width.toFloat() / height else 1f
+            return GeneratedImage(image.string("chatId"), image.string("mediaId"), ratio)
+        }
+    }
+}
+internal data class SourceLink(val title: String, val host: String, val link: String,
+    val rank: Int? = null, val siteName: String? = null) {
+    val badgeLabel get() = siteName?.trim()?.takeIf { it.isNotEmpty() } ?: host.removePrefix("www.")
+}
+
+internal fun sourceLink(value: JSONObject): SourceLink? {
+    val link = (value.string("link") ?: value.string("url") ?: return null).trim()
     val uri = runCatching { URI(link) }.getOrNull() ?: return null
     if (uri.scheme !in setOf("http", "https") || uri.userInfo != null || uri.host == null) return null
-    return SourceLink(value.string("title") ?: uri.host, uri.host, link)
+    val host = uri.host.lowercase()
+    val title = (value.string("title") ?: value.string("siteName") ?: host).trim()
+    return SourceLink(title, host, link, value.optInt("rank").takeIf { it > 0 }, value.string("siteName"))
 }
 
 internal data class ToolResult(
     val id: String, val failed: Boolean, val summary: String?, val output: String,
-    val links: List<SourceLink>, val artifact: Artifact?, val call: ToolCall? = null
+    val links: List<SourceLink>, val artifact: Artifact?, val call: ToolCall? = null,
+    val images: List<GeneratedImage> = emptyList(),
 ) {
     companion object {
         fun parse(row: JSONObject, text: String): ToolResult {
@@ -48,12 +72,15 @@ internal data class ToolResult(
                     Artifact(it, fields.string("chatId"), fields.string("title"), fields.string("code"))
                 }
             } else null
-            val links = when (name) {
+            val links = if (failed) emptyList() else when (name) {
                 "web_search" -> row.optJSONArray("details").objects().mapNotNull(::sourceLink)
                 "web_fetch" -> listOfNotNull(fields?.let(::sourceLink))
                 else -> emptyList()
-            }.distinctBy { it.link }
+            }.distinctBy { it.link to it.rank }
             val current = fields?.optJSONObject("current")
+            val images = if (!failed && name == "image_generation" && fields != null) {
+                fields.optJSONArray("images").objects().map { GeneratedImage.parse(it, fields.string("size")) }
+            } else emptyList()
             val weather = if (name == "weather" && current != null) listOfNotNull(
                 fields.string("location"), current.string("condition"),
                 current.string("tempC")?.let { "$it °C" }
@@ -61,7 +88,7 @@ internal data class ToolResult(
             val terminalText = if (terminal) listOfNotNull(fields?.string("stdout"), fields?.string("stderr"))
                 .joinToString("\n").trimEnd() else ""
             val output = when {
-                artifact != null -> ""
+                artifact != null || images.isNotEmpty() -> ""
                 terminal -> listOfNotNull(fields?.string("command")?.let { "$ $it" }, terminalText.ifBlank { null },
                     "exit ${fields?.opt("exitCode")}").joinToString("\n")
                 name == "read_file" && fields?.string("content") != null -> fields.getString("content")
@@ -69,7 +96,7 @@ internal data class ToolResult(
                 else -> fields?.toString(2).orEmpty()
             }
             return ToolResult(row.string("toolCallId").orEmpty(), failed, weather ?: fields?.summary(),
-                output, links, artifact)
+                output, links, artifact, images = images)
         }
     }
 }
@@ -79,17 +106,15 @@ internal fun List<Line>.mergeTools(): List<Line> {
     val calls = mutableMapOf<String, Pair<Int, ToolCall>>()
     val rows = ArrayList<Line>(size)
     for (line in this) {
-        if (line.role == "user") calls.clear()
+        if (line.role == "user" || rows.lastOrNull()?.run != line.run) calls.clear()
         val result = line.result
         val match = result?.let { calls.remove(it.id) }
         if (match != null && (line.tool == null || line.tool == match.second.name)) {
             val (index, call) = match
             val owner = rows[index]
-            if (owner.run == line.run || owner.id == owner.run || line.id == line.run) {
-                rows[index] = owner.copy(calls = owner.calls - call)
-                rows += line.copy(tool = call.name, result = result.copy(call = call))
-                continue
-            }
+            rows[index] = owner.copy(calls = owner.calls - call)
+            rows += line.copy(tool = call.name, result = result.copy(call = call))
+            continue
         }
         for (call in line.calls) if (call.id.isNotEmpty()) calls[call.id] = rows.size to call
         rows += line

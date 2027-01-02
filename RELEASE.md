@@ -19,6 +19,12 @@ scripts/configure-signing.sh provision "$key_dir" actovia-ai/android
 
 Provisioning sends two secrets named `ANDROID_SIGNING_P12` and `ANDROID_SIGNING_PASSWORD` and a public variable named `ANDROID_SIGNER_SHA256` to the GitHub environment named `release`. Protect that environment so only trusted version tags can access it. Restrict creation and modification of release tags to maintainers. Review changes to workflows and signing scripts before merging.
 
+## Firebase for Android notifications
+
+Set the repository secret `ANDROID_GOOGLE_SERVICES_JSON` to the Android client configuration for project `actovia-ai` and package `app.yancey.actovia`. The build job reads it only for pushed version tags. A missing configuration produces an APK with local alerts only. Keep service account credentials exclusively on the relay.
+
+Before testing remote notifications, check that the release build processed the Google services resources and that the relay reports `fcmReady`. On a device with Google Play services, pair the app, enable notifications on both ends and use **Send test** on the computer. Check the actual notification on the phone.
+
 ## Publish
 
 1. Increment VERSION on main using three decimal components. Major ranges from 0 to 2099, minor and patch from 0 to 999. The Android version code is major × 1,000,000 + minor × 1,000 + patch.
@@ -34,4 +40,4 @@ git push origin "refs/tags/$tag"
 3. Confirm the release includes `Actovia.apk`, `Actovia.apk.sha256` and `certificate.sha256`. The job summary provides the stable download URL. A public repository is needed for anonymous downloads.
 4. Verify the checksum with `shasum -a 256 -c Actovia.apk.sha256` and the certificate using `apksigner verify --print-certs Actovia.apk`. Compare against the separately recorded signing fingerprint. Retain the mapping artifact for crash decoding.
 
-A missing secret, wrong certificate, stale version, failing check or tag outside main prevents publication. Fix the cause before re-running. Never rotate the signing key to clear a release error.
+A missing signing secret, wrong certificate, stale version, failing check or tag outside main prevents publication. Fix the cause before re-running. Never rotate the signing key to clear a release error.

@@ -88,7 +88,7 @@ internal fun Home(work: Workspace, settings: () -> Unit) {
                 if (drawer.isOpen) close() else scope.launch { drawer.open() }
             }
             LaunchedEffect(drawer.currentValue) {
-                if (drawer.isClosed) focus.clearFocus()
+                if (drawer.isClosed) focus.clearFocus() else work.refreshScheduledChatIds()
             }
             val width = (maxWidth - 48.dp).coerceAtMost(360.dp)
             ModalNavigationDrawer(
@@ -347,11 +347,17 @@ private fun ThreadRow(work: Workspace, item: ThreadRef, onSelect: (ThreadRef) ->
             .heightIn(min = 48.dp).padding(start = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = if (current) 0.dp else 10.dp, top = 9.dp, bottom = 9.dp)) {
-                Text(item.title.ifBlank { stringResource(R.string.untitled) },
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (current) FontWeight.Medium else FontWeight.Normal,
-                    color = if (current) colors.onPrimaryContainer else colors.onSurface,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(item.title.ifBlank { stringResource(R.string.untitled) },
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (current) FontWeight.Medium else FontWeight.Normal,
+                        color = if (current) colors.onPrimaryContainer else colors.onSurface,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!item.group && item.id in work.scheduledChatIds) {
+                        Icon(Icons.Rounded.DateRange, stringResource(R.string.scheduled),
+                            Modifier.padding(start = 6.dp).size(18.dp), tint = colors.secondary)
+                    }
+                }
                 item.snippet?.takeIf { it.isNotBlank() }?.let {
                     Text(it, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)

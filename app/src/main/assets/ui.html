@@ -8,15 +8,42 @@
 :root.dark{color-scheme:dark;--ink:#f6f3ed;--accent:#f5c366;--rule:#514d45;--muted:#c8c2b7;--fill:#302e29}
 *{box-sizing:border-box;min-width:0}
 body{padding:16px;margin:0;color:var(--ink);font:15px/1.45 system-ui,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-body,section,details[open],form{display:grid;gap:12px}
+body,section,details[open],form{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px}
+.layout{display:flex;align-items:flex-start;gap:var(--gap,12px);flex-wrap:wrap}
+.layout>*{flex:1 1 7.5em}
+/* Size tracks on the grid itself. A child Stack can have its own, smaller gap. */
+.grid{
+  display:grid;
+  --track:calc((100% + var(--gap,12px)) / var(--cols,2) - var(--gap,12px));
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(8.4em,var(--track))),1fr))
+}
+.grid strong{font-size:16px}
+.layout>.glyph{flex:none}
+.icon-row{align-items:center}
+.icon-row>:not(.glyph){flex:1 1 0}
+.layout>.stat{min-width:min-content;max-width:100%}
+.layout>.stat:only-child{flex-basis:100%}
+.stat{display:flex;flex-direction:column;gap:4px;align-items:flex-start;overflow-x:auto}
+.stat small{font-size:14px;line-height:1.5}
+.stat output{font-size:clamp(18px,5.8vw,25px);line-height:1.25;letter-spacing:-.4px;white-space:nowrap}
+.stat progress{width:100%}
+.glyph{color:var(--accent)}
+.neutral{color:var(--muted)}
+.accent{color:var(--accent)}
+.positive{color:#34865a}
+.caution{color:#bb6b07}
+.dark .positive{color:#8ad8ac}
+.dark .caution{color:#ffba66}
 .row,label{display:flex;align-items:center;gap:10px}
 .row>*{flex:1}
-.row>output{flex:0 0 auto}
+.row>output{flex:0 1 auto;max-width:65%}
+.row>span,.row>small{flex:1 1 7em}
 strong{font-size:17px}
 output{color:var(--accent);font-weight:600}
 small{font-size:13px;color:var(--muted)}
 .metric{font-size:26px;letter-spacing:-.5px}
 button,select{font:inherit;min-height:44px;color:inherit;background:var(--fill);border:1px solid var(--rule);padding:6px 14px;border-radius:14px}
+select{appearance:none;padding-right:44px;background-image:linear-gradient(45deg,transparent 45%,var(--muted) 45% 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,var(--muted) 45% 55%,transparent 55%);background-position:right 26px center,right 20px center;background-size:6px 6px;background-repeat:no-repeat}
 input,progress{accent-color:var(--accent);min-height:28px}
 input[type=range],progress,svg{width:100%;margin:0}
 label{min-height:38px}
@@ -24,6 +51,16 @@ hr{margin:0;border:none;border-top:1px solid var(--rule)}
 .track{background:var(--rule);border-radius:5px;height:8px;overflow:hidden}
 .bar{border-radius:5px;height:100%;background:var(--accent)}
 summary{padding:6px 0}
+.citation{display:inline-flex;align-items:center;vertical-align:middle;gap:4px;max-width:min(100%,19em);
+  margin-inline:3px;padding:2px 7px;border-radius:99px;background:var(--fill);color:var(--ink);
+  font:500 11.5px/16px system-ui,sans-serif;text-decoration:none;white-space:nowrap}
+.citation span{overflow:hidden;text-overflow:ellipsis}
+.citation small{font:inherit;color:var(--muted)}
+.citation i{width:13px;height:13px;flex:none;border-radius:50%;background-size:contain}
+.citation i:not(.loaded){border:1px solid var(--muted);background:linear-gradient(transparent 44%,var(--muted) 44% 56%,transparent 56%)}
+.citation i:not(.loaded)::after{content:"";display:block;margin:auto;width:4px;height:100%;border-inline:1px solid var(--muted);border-radius:50%}
+.citation i.loaded{background-color:white}
+.citation:active{background:var(--rule)}
 </style>
 <script src="/compiler.js"></script>
 <script defer src="/view.js"></script>

@@ -16,8 +16,8 @@ class SettingsTest {
     private val openai = providersList.first()
 
     @Test fun hubAndTonesFollowIosOrder() {
-        assertEquals(listOf(2, 1, 4, 2, 2), SettingsPage.entries.groupBy { it.group }.values.map { it.size })
-        assertEquals(listOf("Tone", "Notifications", "Connection", "Providers", "Tools", "Skills",
+        assertEquals(listOf(3, 1, 4, 2, 2), SettingsPage.entries.groupBy { it.group }.values.map { it.size })
+        assertEquals(listOf("Theme", "Tone", "Notifications", "Connection", "Providers", "Tools", "Skills",
             "Mcp", "Personality", "Memory", "Profile", "Backup"), SettingsPage.entries.map { it.name })
         assertEquals(listOf("neutral", "emerald", "blue", "violet", "rose", "pink", "orange", "yellow"),
             Tone.entries.map { it.name })

@@ -4,6 +4,7 @@
 *.iml
 .DS_Store
 local.properties
+google-services.json
 **/build/
 *.jks
 *.keystore

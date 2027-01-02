@@ -1,0 +1,50 @@
+<resources>
+    <string name="generated_image">Immagine generata</string>
+    <string name="tool_output">Risultato</string>
+    <string name="tool_failed">Non riuscito</string>
+    <string name="tool_artifact">Artefatto</string>
+    <string name="preview_close">Chiudi</string>
+    <string name="ui_other">Altro</string>
+    <string name="ui_note">Nota</string>
+    <string name="ui_submit">Invia</string>
+    <string name="references">Riferimenti</string>
+    <string name="turn_sources">Fonti</string>
+    <string name="read_aloud">Leggi ad alta voce</string>
+    <string name="schedule_prompt">Aiutami a pianificare questa attività: %1$s</string>
+    <string name="copy_code">Copia codice</string>
+    <string name="code_label">Codice</string>
+    <string name="media_unavailable">Immagine non disponibile su questo computer</string>
+    <string name="media_failed">Impossibile caricare l’immagine</string>
+    <string name="tool_input">Input</string>
+    <string name="tool_pending">In attesa del risultato</string>
+    <string name="tool_expand">Mostra dettagli</string>
+    <string name="tool_collapse">Nascondi dettagli</string>
+    <string name="preview">Anteprima</string>
+    <string name="preview_failed">Anteprima non disponibile. Prova a visualizzare il codice.</string>
+    <string name="code_failed">Impossibile caricare l’artefatto dal computer.</string>
+    <string name="ui_approve">Conferma</string>
+    <string name="ui_reject">Rifiuta</string>
+    <string name="ui_yes">Confermato</string>
+    <string name="ui_no">Rifiutato</string>
+    <string name="ui_chart">Apri in TradingView</string>
+    <string name="ui_more">Mostra altre righe</string>
+    <string name="ui_unavailable">Scheda interattiva non disponibile</string>
+    <string name="ui_show_code">Mostra codice</string>
+    <string name="ui_hide_code">Nascondi codice</string>
+    <plurals name="steps_failed">
+        <item quantity="one">%1$d errore</item>
+        <item quantity="many">%1$d errori</item>
+        <item quantity="other">%1$d errori</item>
+    </plurals>
+    <string name="tool_unfinished">Incompleto</string>
+    <string name="read_stop">Interrompi lettura</string>
+    <string name="read_error">Impossibile leggere la risposta ad alta voce. Controlla le impostazioni vocali sul computer.</string>
+    <string name="time_now">ora</string>
+    <string name="time_minutes">%1$d min fa</string>
+    <string name="time_hours">%1$d h fa</string>
+    <plurals name="turn_steps">
+        <item quantity="one">%1$d passaggio</item>
+        <item quantity="many">%1$d passaggi</item>
+        <item quantity="other">%1$d passaggi</item>
+    </plurals>
+</resources>

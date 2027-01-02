@@ -1,0 +1,46 @@
+<resources>
+    <string name="generated_image">生成された画像</string>
+    <string name="tool_output">結果</string>
+    <string name="tool_failed">失敗</string>
+    <string name="tool_artifact">アーティファクト</string>
+    <string name="preview_close">閉じる</string>
+    <string name="ui_other">その他</string>
+    <string name="ui_note">メモ</string>
+    <string name="ui_submit">送信</string>
+    <string name="references">参考文献</string>
+    <string name="turn_sources">ソース</string>
+    <string name="read_aloud">読み上げ</string>
+    <string name="schedule_prompt">このタスクを予定したいです：%1$s</string>
+    <string name="copy_code">コードをコピー</string>
+    <string name="code_label">コード</string>
+    <string name="media_unavailable">このパソコンに画像がありません</string>
+    <string name="media_failed">画像を読み込めませんでした</string>
+    <string name="tool_input">入力</string>
+    <string name="tool_pending">結果を待機中</string>
+    <string name="tool_expand">詳細を表示</string>
+    <string name="tool_collapse">詳細を隠す</string>
+    <string name="preview">プレビュー</string>
+    <string name="preview_failed">プレビューを表示できません。コードを確認してください。</string>
+    <string name="code_failed">パソコンからアーティファクトを読み込めませんでした。</string>
+    <string name="ui_approve">確定</string>
+    <string name="ui_reject">拒否</string>
+    <string name="ui_yes">確認済み</string>
+    <string name="ui_no">拒否しました</string>
+    <string name="ui_chart">TradingView で開く</string>
+    <string name="ui_more">さらに行を表示</string>
+    <string name="ui_unavailable">インタラクティブカードを表示できません</string>
+    <string name="ui_show_code">コードを表示</string>
+    <string name="ui_hide_code">コードを隠す</string>
+    <plurals name="steps_failed">
+        <item quantity="other">%1$d 件失敗</item>
+    </plurals>
+    <string name="tool_unfinished">未完了</string>
+    <string name="read_stop">読み上げを停止</string>
+    <string name="read_error">この返信を読み上げられませんでした。パソコンの音声設定を確認してください。</string>
+    <string name="time_now">たった今</string>
+    <string name="time_minutes">%1$d 分前</string>
+    <string name="time_hours">%1$d 時間前</string>
+    <plurals name="turn_steps">
+        <item quantity="other">%1$d ステップ</item>
+    </plurals>
+</resources>

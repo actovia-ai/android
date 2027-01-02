@@ -12,6 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal enum class SettingsPage(val group: Int, val title: Int, val icon: Int) {
+    Theme(R.string.general, R.string.theme, R.drawable.ic_palette),
     Tone(R.string.general, R.string.tone, R.drawable.ic_palette),
     Notifications(R.string.general, R.string.notifications, R.drawable.ic_bell),
     Connection(R.string.computer_group, R.string.connection, R.drawable.ic_computer),

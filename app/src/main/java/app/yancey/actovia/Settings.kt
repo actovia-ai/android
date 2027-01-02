@@ -78,12 +78,13 @@ internal fun Settings(session: SessionModel, state: SettingsState, pair: () -> U
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     when (page) {
                         null -> hub(session, state)
+                        SettingsPage.Theme -> item { ThemeSettings(session) }
                         SettingsPage.Tone -> item { ToneSettings(state) }
-                        SettingsPage.Notifications -> item { NotificationSettings(work.alerts) }
+                        SettingsPage.Notifications -> item { NotificationSettings(work) }
                         SettingsPage.Connection -> item {
                             SettingsGroup { ConnectionSettings(session, work, pair) }
                             GroupTitle(R.string.notifications)
-                            NotificationSettings(work.alerts)
+                            NotificationSettings(work)
                         }
                         SettingsPage.Tools -> toolsPage(state)
                         SettingsPage.Skills -> skillsPage(state)
@@ -142,6 +143,10 @@ private fun LazyListScope.hub(session: SessionModel, state: SettingsState) {
                             Text(stringResource(state.work.tone.title), Modifier.padding(end = 8.dp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                             state.work.tone.Swatch()
+                        }
+                        if (page == SettingsPage.Theme) {
+                            Text(stringResource(session.theme.title), Modifier.padding(end = 8.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         }
                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.padding(start = 5.dp).size(19.dp),
                             tint = MaterialTheme.colorScheme.outline)

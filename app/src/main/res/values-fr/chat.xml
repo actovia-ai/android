@@ -1,0 +1,50 @@
+<resources>
+    <string name="generated_image">Image générée</string>
+    <string name="tool_output">Résultat</string>
+    <string name="tool_failed">Échoué</string>
+    <string name="tool_artifact">Artefact</string>
+    <string name="preview_close">Fermer</string>
+    <string name="ui_other">Autre</string>
+    <string name="ui_note">Note</string>
+    <string name="ui_submit">Envoyer</string>
+    <string name="references">Références</string>
+    <string name="turn_sources">Sources</string>
+    <string name="read_aloud">Lire à voix haute</string>
+    <string name="schedule_prompt">Aide-moi à programmer cette tâche : %1$s</string>
+    <string name="copy_code">Copier le code</string>
+    <string name="code_label">Code</string>
+    <string name="media_unavailable">Image indisponible sur cet ordinateur</string>
+    <string name="media_failed">Impossible de charger l’image</string>
+    <string name="tool_input">Entrée</string>
+    <string name="tool_pending">En attente du résultat</string>
+    <string name="tool_expand">Afficher les détails</string>
+    <string name="tool_collapse">Masquer les détails</string>
+    <string name="preview">Aperçu</string>
+    <string name="preview_failed">Aperçu indisponible. Essayez de consulter le code.</string>
+    <string name="code_failed">Impossible de charger cet artefact depuis l’ordinateur.</string>
+    <string name="ui_approve">Confirmer</string>
+    <string name="ui_reject">Refuser</string>
+    <string name="ui_yes">Confirmé</string>
+    <string name="ui_no">Refusé</string>
+    <string name="ui_chart">Ouvrir dans TradingView</string>
+    <string name="ui_more">Afficher plus de lignes</string>
+    <string name="ui_unavailable">Carte interactive indisponible</string>
+    <string name="ui_show_code">Afficher le code</string>
+    <string name="ui_hide_code">Masquer le code</string>
+    <plurals name="steps_failed">
+        <item quantity="one">%1$d échec</item>
+        <item quantity="many">%1$d échecs</item>
+        <item quantity="other">%1$d échecs</item>
+    </plurals>
+    <string name="tool_unfinished">Incomplet</string>
+    <string name="read_stop">Arrêter la lecture</string>
+    <string name="read_error">Impossible de lire cette réponse à voix haute. Vérifiez les paramètres vocaux sur votre ordinateur.</string>
+    <string name="time_now">maintenant</string>
+    <string name="time_minutes">il y a %1$d min</string>
+    <string name="time_hours">il y a %1$d h</string>
+    <plurals name="turn_steps">
+        <item quantity="one">%1$d étape</item>
+        <item quantity="many">%1$d étapes</item>
+        <item quantity="other">%1$d étapes</item>
+    </plurals>
+</resources>

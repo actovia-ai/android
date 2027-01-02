@@ -24,12 +24,17 @@ Pairing uses the SHA-256 digest of the desktop certificate in the QR code. Each 
 
 ### Chat additions after v0.1.0
 
-- Tables scroll horizontally on narrow screens. Code blocks have a separate copy action. Tap a suggested follow-up under the latest reply to send it. A schedule suggestion asks the assistant to help schedule the task.
-- Expand a tool to inspect its input, output and web sources. A questionnaire or confirmation sends a chat answer. Tool approvals still require a separate decision.
-- Interactive replies support the base markup format, including sliders, metrics, charts and diagrams. Unsupported blocks fall back to code. Stock cards open TradingView on request. Steps show text only.
+- Tables scroll horizontally on narrow screens. Fenced code blocks use local syntax highlighting in light and dark modes. The copy button keeps the original text. Unsupported languages and blocks longer than 20,000 characters display as plain code.
+- Tap a suggested follow-up under the latest reply to send it. A schedule suggestion asks the assistant to help schedule the task.
+- Tap the step summary above an answer to inspect individual calls, inputs, results and failures. Images, weather and artifacts stay in the conversation. A questionnaire or confirmation sends a chat answer. Tool approvals still require a separate decision.
+- Generated images load from the paired computer as you scroll through a chat. Tap an image to zoom in. Swipe through multiple attachments in a message. The desktop media route currently serves generated images from individual chats only.
+- Tap a citation badge in a reply or interactive card to find its page in **Sources**. Adjacent citations share a badge with a count of additional pages. Copy includes numbered references for cited pages.
+- Site icons in badges and source lists use Google’s favicon service. The app requests icons by hostname, omitting page paths, queries and pairing credentials. Icons are cached in memory. Unavailable icons fall back to initials in source lists and a globe in inline badges.
+- Tap **Read aloud** to request audio from your computer. Its configured speech provider may receive the reply text. Tap again to stop. Switching chats or leaving the app also stops playback.
+- Interactive replies support the base markup format, including sliders, metrics, charts and diagrams. The renderer also understands icons and responsive grids from newer cards. If an interactive card cannot be displayed, **Show code** reveals the markup. Stock cards open TradingView on request. Steps show text only.
 - Tap **Preview** on an artifact to load the renderer from a paired desktop build. The phone runs it in a network-blocked WebView with an in-memory set of static assets. **Code** opens the JSX source, including when a desktop build lacks the preview assets.
 
-Voice, broader file support, workforce and schedule management, health, remote push, widgets and additional translations remain open. Existing desktop versions may identify all paired native phones as iOS in the device registry.
+Voice input, broader file support, workforce and schedule management, health, widgets and additional translations remain open. Existing desktop versions may identify all paired native phones as iOS in the device registry.
 
 ## Settings
 
@@ -43,7 +48,11 @@ Voice, broader file support, workforce and schedule management, health, remote p
 
 Changes to AI and Behavior apply to the computer's chats too. Provider and personality edits use **Save**. Before saving shared settings, the app fetches the current row and merges the edited fields into the affected columns. If you change a provider's endpoint, re-enter or explicitly remove its key. The phone never needs to retrieve the original key.
 
-Reply notifications use Android's local notification channel and contain no message text. Android 13 and later request permission when you enable the feature. Delivery requires an active reply stream while the app is in the background. Locking Actovia, losing the connection, or Android stopping the process ends that stream.
+Local reply alerts contain no message text and require an active reply stream in the background. Locking Actovia or closing the app ends that stream.
+
+Remote push requires the Actovia Firebase configuration, Google Play services, and the relay's FCM provider. Turn on notifications in Settings → Devices on the computer. The paired phone offers to enable them the next time Actovia is active. You can also use Settings → Notifications on the phone. Android 13 and later ask for system permission. The app requests an FCM token only after opt-in. Encrypted previews are decrypted with a separate Android Keystore key. Opening a notification still requires unlocking Actovia.
+
+For the release package, place the Android client configuration for `app.yancey.actovia` in `app/google-services.json`. Tagged builds can read that JSON from the `ANDROID_GOOGLE_SERVICES_JSON` repository secret. The release configuration does not cover the `.debug` package. Builds without a matching client keep local alerts. Never put a service account key in the app or its build workflow.
 
 ## Development
 
@@ -57,7 +66,7 @@ Open this directory in Android Studio, or set ANDROID_HOME to an Android SDK ins
 
 The debug package uses a separate application ID and key. It can coexist with a release. Its APK is in `app/build/outputs/apk/debug/`. OpenSSL is needed only to prepare a signing identity. No store, developer account or signing secret is needed to build and test locally.
 
-The interactive markup compiler is bundled in `app/src/main/assets/compiler.js`. To refresh it from a desktop checkout with its dependencies installed, run `scripts/refresh-compiler.sh ../actovia` with Bun. Normal builds do not require Bun or a desktop checkout.
+The interactive markup compiler and the Hugeicons catalog are bundled in `app/src/main/assets/`. To refresh both from a desktop checkout with its dependencies installed, run `scripts/refresh-compiler.sh ../actovia` with Bun. Normal builds do not require Bun or a desktop checkout.
 
 ## GitHub releases
 

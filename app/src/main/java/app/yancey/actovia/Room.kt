@@ -24,6 +24,7 @@ internal class Room(private val workspace: Workspace, initial: ThreadRef, fresh:
     private var page: Job? = null
     private var live: Job? = null
     private var reply: Job? = null
+    private var activeRun: String? = null
     private var refreshJob: Job? = null
     var loaded by mutableStateOf(fresh)
         private set
@@ -32,6 +33,8 @@ internal class Room(private val workspace: Workspace, initial: ThreadRef, fresh:
 
     var ref by mutableStateOf(initial)
     var lines by mutableStateOf(emptyList<Line>())
+        private set
+    var olderSources by mutableStateOf(emptyList<SourceLink>())
         private set
     var cursor by mutableStateOf<String?>(null)
         private set
@@ -71,11 +74,15 @@ internal class Room(private val workspace: Workspace, initial: ThreadRef, fresh:
         page = workspace.launch {
             loading = true
             try {
-                val (rows, next) = fetch(before)
+                val (rows, next, run, sources) = fetch(before)
                 lines = if (older) (rows + lines).distinctBy { it.id } else rows
+                olderSources = priorSources(sources, lines)
                 cursor = next
                 loaded = true
                 error = null
+                if (!older && !ref.group && !busy && run != null) {
+                    observeReply(run, null)
+                }
             } catch (e: HttpFailure) {
                 if (e.status == 401) throw e
                 error = workspace.app.problem(e)
@@ -87,10 +94,18 @@ internal class Room(private val workspace: Workspace, initial: ThreadRef, fresh:
         }
     }
 
-    private suspend fun fetch(before: String?): Pair<List<Line>, String?> = withContext(Dispatchers.Default) {
+    private data class Page(val rows: List<Line>, val cursor: String?, val run: String?,
+        val sources: List<Pair<String, SourceLink>>)
+
+    private suspend fun fetch(before: String?): Page = withContext(Dispatchers.Default) {
         val route = if (ref.group) "$path/messages/page" else "$path/page"
         val response = api.json(route, query = mapOf("before" to before)) as JSONObject
-        response.getJSONArray("messages").objects().map { Line.parse(it) } to response.string("olderCursor")
+        val sources = response.optJSONArray("sources").objects().mapNotNull { entry ->
+            val run = entry.string("runId") ?: return@mapNotNull null
+            sourceLink(entry)?.let { run to it }
+        }
+        Page(response.getJSONArray("messages").objects().map { Line.parse(it) },
+            response.string("olderCursor"), response.string("activeRunId"), sources)
     }
 
     fun expand(line: Line) = workspace.launch {
@@ -168,8 +183,7 @@ internal class Room(private val workspace: Workspace, initial: ThreadRef, fresh:
             return
         }
         val attachment = image
-        val line = Line(UUID.randomUUID().toString(), "user", text,
-            imageCount = if (attachment == null) 0 else 1, picture = attachment)
+        val line = Line(UUID.randomUUID().toString(), "user", text, pictures = listOfNotNull(attachment))
         draft = ""
         image = null
         startReply(line, attachment, null)
@@ -179,48 +193,65 @@ internal class Room(private val workspace: Workspace, initial: ThreadRef, fresh:
         error = null
         if (fresh && ref.title.isBlank()) ref = ref.copy(title = line.text.take(80))
         fresh = false
-        val payload = turn(ref.id, line, options, attachment, original)
+        val payload = turn(ref.id, line, options, attachment, original).put("serverRun", true)
         lines = lines + line
         loaded = true
+        observeReply(line.id, payload) {
+            lines = lines.filterNot { it.id == line.id }
+            if (original == null) {
+                draft = line.text
+                image = attachment
+            }
+            if (lines.isEmpty()) fresh = true
+        }
+    }
+
+    private fun observeReply(run: String, payload: JSONObject?, onRejected: () -> Unit = {}) {
         busy = true
+        activeRun = run
         reply = workspace.launch {
             var completed = false
             var received = false
             try {
-                events("chat", payload).collect { event ->
-                    when (event.string("type")) {
-                        "message_update" -> {
-                            received = true
-                            lines = lines.upsert(Line.parse(event.getJSONObject("message"), line.id))
+                var attempt = 0
+                while (!completed) {
+                    val post = payload != null && attempt == 0
+                    try {
+                        events(if (post) "chat" else "$path/runs/$run", if (post) payload else null).collect { event ->
+                            when (event.string("type")) {
+                                "message_update" -> {
+                                    received = true
+                                    lines = lines.upsert(Line.parse(event.getJSONObject("message"), run))
+                                }
+                                "title" -> ref = ref.copy(title = event.getString("title"))
+                                "notice" -> workspace.note = event.string("message")
+                                "approval_required" -> approvals = (approvals + Approval(event)).distinctBy { it.call }
+                                "approval_resolved" -> approvals = approvals.filterNot { it.call == event.string("toolCallId") }
+                                "error" -> throw HttpFailure(200, null, event.getString("error"))
+                                "done" -> {
+                                    val current = lines
+                                    lines = withContext(Dispatchers.Default) { current.finish(event, run) }
+                                    completed = true
+                                    if (workspace.background) workspace.alerts.notifyReply()
+                                }
+                            }
                         }
-                        "title" -> ref = ref.copy(title = event.getString("title"))
-                        "notice" -> workspace.note = event.string("message")
-                        "approval_required" -> approvals = (approvals + Approval(event)).distinctBy { it.call }
-                        "approval_resolved" -> approvals = approvals.filterNot { it.call == event.string("toolCallId") }
-                        "error" -> throw HttpFailure(200, null, event.getString("error"))
-                        "done" -> {
-                            val current = lines
-                            lines = withContext(Dispatchers.Default) { current.finish(event, line.id) }
-                            completed = true
-                            if (workspace.background) workspace.alerts.notifyReply()
-                        }
+                        if (!completed) throw EOFException()
+                    } catch (e: java.io.IOException) {
+                        if (completed) break
+                        if (e is HttpFailure || ++attempt > 3) throw e
+                        // A transport failure never repeats a send or a tool call.
+                        delay(400L shl (attempt - 1))
                     }
                 }
-                if (!completed) throw EOFException()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (!received && !completed) {
-                    lines = lines.filterNot { it.id == line.id }
-                    if (original == null) {
-                        draft = line.text
-                        image = attachment
-                    }
-                    if (lines.isEmpty()) fresh = true
-                }
+                if (!received && !completed) onRejected()
                 if (e is HttpFailure && e.status == 401) throw e
                 error = workspace.app.problem(e)
             } finally {
+                activeRun = null
                 busy = false
                 approvals = emptyList()
                 workspace.prune()
@@ -237,8 +268,17 @@ internal class Room(private val workspace: Workspace, initial: ThreadRef, fresh:
                 syncGroup()
             }
         } else {
-            reply?.cancel()
-            workspace.refresh()
+            val run = activeRun ?: return
+            val reader = reply
+            workspace.launch {
+                try {
+                    api.json("chat/stop", "POST", JSONObject().put("id", ref.id).put("runId", run))
+                } catch (e: HttpFailure) {
+                    if (e.status != 404) throw e
+                }
+                reader?.cancel()
+                workspace.refresh()
+            }
         }
     }
 

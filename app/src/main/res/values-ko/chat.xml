@@ -1,0 +1,46 @@
+<resources>
+    <string name="generated_image">생성된 이미지</string>
+    <string name="tool_output">결과</string>
+    <string name="tool_failed">실패</string>
+    <string name="tool_artifact">아티팩트</string>
+    <string name="preview_close">닫기</string>
+    <string name="ui_other">기타</string>
+    <string name="ui_note">메모</string>
+    <string name="ui_submit">보내기</string>
+    <string name="references">참고 자료</string>
+    <string name="turn_sources">출처</string>
+    <string name="read_aloud">소리 내어 읽기</string>
+    <string name="schedule_prompt">이 작업을 예약해 주세요: %1$s</string>
+    <string name="copy_code">코드 복사</string>
+    <string name="code_label">코드</string>
+    <string name="media_unavailable">이 컴퓨터에서 이미지를 사용할 수 없습니다</string>
+    <string name="media_failed">이미지를 불러올 수 없습니다</string>
+    <string name="tool_input">입력</string>
+    <string name="tool_pending">결과 대기 중</string>
+    <string name="tool_expand">세부 정보 보기</string>
+    <string name="tool_collapse">세부 정보 숨기기</string>
+    <string name="preview">미리보기</string>
+    <string name="preview_failed">미리보기를 사용할 수 없습니다. 코드를 확인해 보세요.</string>
+    <string name="code_failed">컴퓨터에서 아티팩트를 불러올 수 없습니다.</string>
+    <string name="ui_approve">확인</string>
+    <string name="ui_reject">거절</string>
+    <string name="ui_yes">확인됨</string>
+    <string name="ui_no">거절됨</string>
+    <string name="ui_chart">TradingView에서 열기</string>
+    <string name="ui_more">행 더 보기</string>
+    <string name="ui_unavailable">대화형 카드를 사용할 수 없습니다</string>
+    <string name="ui_show_code">코드 보기</string>
+    <string name="ui_hide_code">코드 숨기기</string>
+    <plurals name="steps_failed">
+        <item quantity="other">%1$d개 실패</item>
+    </plurals>
+    <string name="tool_unfinished">미완료</string>
+    <string name="read_stop">읽기 중지</string>
+    <string name="read_error">이 답변을 읽을 수 없습니다. 컴퓨터에서 음성 설정을 확인하세요.</string>
+    <string name="time_now">방금</string>
+    <string name="time_minutes">%1$d분 전</string>
+    <string name="time_hours">%1$d시간 전</string>
+    <plurals name="turn_steps">
+        <item quantity="other">%1$d단계</item>
+    </plurals>
+</resources>

@@ -1,0 +1,46 @@
+<resources>
+    <string name="generated_image">生成的圖片</string>
+    <string name="tool_output">結果</string>
+    <string name="tool_failed">失敗</string>
+    <string name="tool_artifact">成品</string>
+    <string name="preview_close">關閉</string>
+    <string name="ui_other">其他</string>
+    <string name="ui_note">備註</string>
+    <string name="ui_submit">提交</string>
+    <string name="references">參考資料</string>
+    <string name="turn_sources">來源</string>
+    <string name="read_aloud">朗讀</string>
+    <string name="schedule_prompt">幫我建立這個定時任務：%1$s</string>
+    <string name="copy_code">複製程式碼</string>
+    <string name="code_label">程式碼</string>
+    <string name="media_unavailable">此電腦上沒有可用的圖片</string>
+    <string name="media_failed">無法載入圖片</string>
+    <string name="tool_input">輸入</string>
+    <string name="tool_pending">等候結果</string>
+    <string name="tool_expand">顯示詳情</string>
+    <string name="tool_collapse">隱藏詳情</string>
+    <string name="preview">預覽</string>
+    <string name="preview_failed">無法預覽，請嘗試查看程式碼。</string>
+    <string name="code_failed">無法從電腦載入此成品。</string>
+    <string name="ui_approve">確認</string>
+    <string name="ui_reject">拒絕</string>
+    <string name="ui_yes">已確認</string>
+    <string name="ui_no">已拒絕</string>
+    <string name="ui_chart">在 TradingView 開啟</string>
+    <string name="ui_more">顯示更多列</string>
+    <string name="ui_unavailable">暫時無法顯示這張互動卡片</string>
+    <string name="ui_show_code">查看程式碼</string>
+    <string name="ui_hide_code">收起程式碼</string>
+    <plurals name="steps_failed">
+        <item quantity="other">%1$d 項失敗</item>
+    </plurals>
+    <string name="tool_unfinished">未完成</string>
+    <string name="read_stop">停止朗讀</string>
+    <string name="read_error">無法朗讀此回覆，請檢查電腦上的語音設定。</string>
+    <string name="time_now">剛剛</string>
+    <string name="time_minutes">%1$d 分鐘前</string>
+    <string name="time_hours">%1$d 小時前</string>
+    <plurals name="turn_steps">
+        <item quantity="other">%1$d 個步驟</item>
+    </plurals>
+</resources>

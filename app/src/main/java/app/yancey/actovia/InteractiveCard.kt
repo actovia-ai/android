@@ -15,8 +15,9 @@ import io.noties.markwon.Markwon
 
 @Composable
 internal fun InteractivePart(part: ReplyPart.Code, renderer: Markwon, run: String, respond: ((String) -> Unit)?) {
-    if (part.language == "actovia-ui" && part.text.length in 1..65536) {
-        MarkupCard(part)
+    if (part.language == "actovia-ui") {
+        if (part.closed && part.text.length in 1..65536) key(part) { MarkupCard(part) }
+        else MarkupFallback(part)
         return
     }
     val block = remember(part) { parseInteractive(part.language.removePrefix("actovia-"), part.text) }
@@ -45,6 +46,24 @@ internal fun InteractivePart(part: ReplyPart.Code, renderer: Markwon, run: Strin
             if (block.kind == "ask" || block.kind == "confirm") key(run, block) {
                 Questionnaire(block, run, respond)
             }
+        }
+    }
+}
+
+@Composable
+internal fun MarkupFallback(part: ReplyPart.Code) {
+    var expanded by remember(part) { mutableStateOf(false) }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column {
+            Row(Modifier.padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.ui_unavailable), Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                TextButton({ expanded = !expanded }) {
+                    Text(stringResource(if (expanded) R.string.ui_hide_code else R.string.ui_show_code))
+                }
+            }
+            if (expanded) CodeBlock(part.language, part.text)
         }
     }
 }

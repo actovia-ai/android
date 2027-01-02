@@ -1,6 +1,7 @@
 package app.yancey.actovia
 
 import android.app.Application
+import android.content.Intent
 import android.os.SystemClock
 import androidx.core.content.edit
 import androidx.compose.runtime.getValue
@@ -38,10 +39,17 @@ internal class SessionModel(private val app: Application) : AndroidViewModel(app
     private val preferences = app.getSharedPreferences("interface", Application.MODE_PRIVATE)
     var haptics by mutableStateOf(preferences.getBoolean("haptics", true))
         private set
+    var theme by mutableStateOf(ThemeMode.from(preferences.getString("theme", null)))
+        private set
 
     fun changeHaptics(enabled: Boolean) {
         haptics = enabled
         preferences.edit { putBoolean("haptics", enabled) }
+    }
+
+    fun changeTheme(theme: ThemeMode) {
+        this.theme = theme
+        preferences.edit { putString("theme", theme.name) }
     }
 
     var returning by mutableStateOf(vault.exists())
@@ -57,6 +65,35 @@ internal class SessionModel(private val app: Application) : AndroidViewModel(app
     var workspace by mutableStateOf<Workspace?>(null)
         private set
     var error by mutableStateOf<String?>(null)
+
+    private var pendingPush: Intent? = null
+
+    fun openPush(intent: Intent) {
+        if (intent.hasExtra("actoviaBox")) {
+            pendingPush = intent
+            routePush()
+        }
+    }
+
+    private fun routePush() {
+        val intent = pendingPush ?: return
+        if (!unlocked || workspace == null) return
+        pendingPush = null
+        val paired = computers
+        viewModelScope.launch {
+            val target = withContext(Dispatchers.IO) {
+                paired.firstNotNullOfOrNull { computer ->
+                    PhonePush.destination(app, intent, computer)?.let { computer to it }
+                }
+            } ?: return@launch
+            if (!unlocked || target.first !in computers) return@launch
+            if (workspace?.computer !== target.first) {
+                activate(listOf(target.first) + (computers - target.first))
+            }
+            workspace?.closeSettings()
+            workspace?.select(target.second)
+        }
+    }
 
     fun background() {
         workspace?.background = true
@@ -120,7 +157,7 @@ internal class SessionModel(private val app: Application) : AndroidViewModel(app
     }
 
     fun reset() = runOperation {
-        withContext(Dispatchers.IO) { vault.reset() }
+        withContext(Dispatchers.IO) { vault.reset(); PhonePush.reset(app) }
         invalidVault = false
         returning = false
     }
@@ -133,6 +170,7 @@ internal class SessionModel(private val app: Application) : AndroidViewModel(app
                 if (computers.firstOrNull() === current) revoke(current)
             }
         }
+        routePush()
     }
 
     private suspend fun save(next: List<Computer>) {
@@ -144,6 +182,7 @@ internal class SessionModel(private val app: Application) : AndroidViewModel(app
     private fun revoke(computer: Computer) {
         operation?.cancel()
         busy = false
+        PhonePush.forget(app, computer.pin)
         val remaining = computers - computer
         activate(remaining)
         runOperation {
@@ -172,6 +211,7 @@ internal class SessionModel(private val app: Application) : AndroidViewModel(app
                 link.close()
             }
         }
+        PhonePush.forget(app, computer.pin)
         save(computers - computer)
         if (offline) error = app.getString(R.string.remove_on_desktop)
     }

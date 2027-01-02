@@ -41,7 +41,7 @@ internal fun ReplyBody(
                 is ReplyPart.Table -> ReplyTable(part, renderer)
                 is ReplyPart.Code -> when {
                     !part.closed && streaming && part.language.startsWith("actovia-") -> LinearProgressIndicator()
-                    part.closed && part.language.startsWith("actovia-") ->
+                    part.language == "actovia-ui" || (part.closed && part.language.startsWith("actovia-")) ->
                         InteractivePart(part, renderer, run, respond)
                     else -> CodeBlock(part.language, part.text)
                 }
@@ -74,12 +74,12 @@ internal fun CodeBlock(language: String, code: String) {
         color = MaterialTheme.colorScheme.surfaceContainer) {
         Column {
             Row(Modifier.padding(start = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(language.ifBlank { stringResource(R.string.code_label) }, Modifier.weight(1f), maxLines = 1,
+                Text(if (isPlainCodeLanguage(language)) "" else displayCodeLanguage(language), Modifier.weight(1f), maxLines = 1,
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ReplyActions(code, null, code = true)
             }
             SelectionContainer {
-                Text(code, Modifier.horizontalScroll(rememberScrollState()).padding(start = 15.dp, end = 15.dp, bottom = 14.dp),
+                Text(highlighted(language, code), Modifier.horizontalScroll(rememberScrollState()).padding(start = 15.dp, end = 15.dp, bottom = 14.dp),
                     fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
             }
         }
@@ -111,7 +111,7 @@ private fun ReplyTable(table: ReplyPart.Table, renderer: Markwon) {
                                     AlignmentHint.End -> Alignment.CenterEnd
                                 }
                                 Box(Modifier.width(width).padding(horizontal = 10.dp, vertical = 11.dp), alignment) {
-                                    if (inline.containsMatchIn(text)) {
+                                    if (inline.containsMatchIn(text) || '【' in text) {
                                         Markdown(text.replace("<br>", "\n\n").replace("<br/>", "\n\n")
                                             .replace("<br />", "\n\n"), renderer, compact = true)
                                     } else SelectionContainer {

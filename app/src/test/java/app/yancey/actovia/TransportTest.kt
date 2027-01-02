@@ -72,6 +72,52 @@ class TransportTest {
         }
     }
 
+    @Test fun truncatedPhotosShareOneRequestAndKeepTheirOriginalOrder() = runBlocking {
+        val row = JSONObject("""{"id":"msg","role":"user","content":[
+            {"type":"image","data":"Zmlyc3Q="},
+            {"type":"text","text":"两张图"},
+            {"type":"image","data":"data:image/png;base64,c2Vjb25k"}
+        ]}""")
+        server.enqueue(MockResponse().setBody(row.toString()))
+        val page = Line.parse(row.put("truncated", true))
+        assertEquals(listOf(null, null), page.pictures)
+        assertFalse(page.needsExpansion)
+        assertTrue(page.copy(text = "截断的长文本…").needsExpansion)
+        val images = Attachments(page)
+        val pictures = List(2) { index -> async {
+            images.bytes(index) { transport.userMessage("chat/chat-1/messages/msg") }.decodeToString()
+        } }
+        assertEquals(listOf("first", "second"), pictures.map { it.await() })
+        assertEquals(1, server.requestCount)
+        assertEquals("/api/v1/chat/chat-1/messages/msg", server.takeRequest().path)
+        val live = Attachments(Line.parse(row.put("truncated", false)))
+        assertEquals("second", live.bytes(1) { error("already complete") }.decodeToString())
+    }
+
+    @Test fun generatedImageUsesThePairedSessionAndRejectsOtherResponses() = runBlocking {
+        val image = GeneratedImage("chat-1", "frame-1.png", 1f)
+        server.enqueue(MockResponse().setHeader("Content-Type", "image/png").setBody("image data"))
+        assertEquals("image data", transport.generatedImage(image).decodeToString())
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("/api/v1/media/chat-1/frame-1.png", request.path)
+        assertEquals("Bearer mobile", request.getHeader("Authorization"))
+        server.enqueue(MockResponse().setHeader("Content-Type", "text/html").setBody("not an image"))
+        assertTrue(runCatching { transport.generatedImage(image) }.exceptionOrNull() is java.io.IOException)
+        assertTrue(runCatching { transport.generatedImage(image.copy(chat = "../")) }.isFailure)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun speechPostsOnlyTheRequestedTextToThePairedDesktop() = runBlocking {
+        server.enqueue(MockResponse().setBody("audio"))
+        assertEquals("audio", transport.speech("你好").decodeToString())
+        val request = server.takeRequest()
+        assertEquals("/api/v1/audio/speech", request.path)
+        assertEquals("POST", request.method)
+        assertEquals("Bearer mobile", request.getHeader("Authorization"))
+        assertEquals("""{"text":"你好"}""", request.body.readUtf8())
+    }
+
     @Test fun neverFollowsRedirectsOrRetriesRevocation() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", server.url("/unexpected")))
         server.enqueue(MockResponse().setResponseCode(401))

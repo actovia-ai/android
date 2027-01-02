@@ -84,6 +84,7 @@ internal class Transport(val computer: Computer) {
     private val groupClient = streamClient.newBuilder().readTimeout(50, TimeUnit.SECONDS).build()
 
     private val backupClient by lazy { client.newBuilder().readTimeout(300, TimeUnit.SECONDS).build() }
+    private val speechClient by lazy { client.newBuilder().readTimeout(120, TimeUnit.SECONDS).build() }
 
     fun close() {
         if (!closed.compareAndSet(false, true)) return
@@ -116,6 +117,31 @@ internal class Transport(val computer: Computer) {
         }
     }
 
+    suspend fun speech(text: String): ByteArray =
+        request("audio/speech", "POST", JSONObject().put("text", text), emptyMap(), false) {
+            val source = it.body!!.source()
+            if (source.request(16L * 1024 * 1024 + 1)) throw IOException("Speech response too large")
+            source.readByteArray()
+        }
+
+    val pictureCache by lazy { PictureCache() }
+
+    suspend fun userMessage(path: String): Line =
+        request(path, "GET", null, emptyMap(), false) {
+            val input = it.body!!.source()
+            if (input.request(32L * 1024 * 1024 + 1)) throw IOException("Attachments too large")
+            Line.parse(JSONObject(input.readUtf8()))
+        }
+
+    suspend fun generatedImage(image: GeneratedImage): ByteArray =
+        request(requireNotNull(image.path()), "GET", null, emptyMap(), false) {
+            val body = it.body ?: throw IOException("No image")
+            if (body.contentType()?.type != "image") throw IOException("Unexpected media type")
+            val input = body.source()
+            if (input.request(20L * 1024 * 1024 + 1)) throw IOException("Image too large")
+            input.readByteArray()
+        }
+
     private suspend fun <T> request(
         path: String, method: String, body: JSONObject?, query: Map<String, String?>,
         streaming: Boolean, consume: (Response) -> T,
@@ -124,6 +150,7 @@ internal class Transport(val computer: Computer) {
         require(!pairing || (path == "pair" && method == "POST"))
         val sender = when {
             path == "backup/now" -> backupClient
+            path == "audio/speech" -> speechClient
             !streaming && method == "GET" -> readClient
             !streaming -> client
             method == "GET" -> groupClient
@@ -140,6 +167,7 @@ internal class Transport(val computer: Computer) {
             query.forEach { (k, v) -> if (v != null) url.addQueryParameter(k, v) }
             val exchange = Exchange()
             val request = Request.Builder().url(url.build()).tag(Exchange::class.java, exchange).apply {
+                header("X-Actovia-Platform", "android")
                 computer.token?.let { header("Authorization", "Bearer $it") }
                 if (streaming) header("Accept", "text/event-stream")
             }.method(method, content).build()

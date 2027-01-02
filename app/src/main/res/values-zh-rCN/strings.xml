@@ -95,4 +95,5 @@
     <string name="message_actovia">给 Actovia 发消息</string>
     <string name="results">搜索结果</string>
     <string name="groups">群组</string>
+    <string name="scheduled">已安排</string>
 </resources>

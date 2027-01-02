@@ -36,6 +36,18 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - name: Install SDK
         run: sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Configure Firebase for release builds
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [[ -z "$ANDROID_GOOGLE_SERVICES_JSON" ]]; then
+            echo "::warning::No Firebase client configuration. This APK will only support local notifications."
+            exit 0
+          fi
+          umask 077
+          printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON" > app/google-services.json
+          jq -e '.project_info.project_id == "actovia-ai" and any(.client[]; .client_info.android_client_info.package_name == "app.yancey.actovia")' app/google-services.json > /dev/null
       - name: Unit tests, lint and packages
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleRelease
       - uses: actions/upload-artifact@v4

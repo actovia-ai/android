@@ -5,6 +5,11 @@
     <string name="behavior">Behavior</string>
     <string name="data_group">Data</string>
     <string name="tone">Color tone</string>
+    <string name="theme">Theme</string>
+    <string name="theme_hint">Choose appearance</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
     <string name="notifications">Notifications</string>
     <string name="connection">Connection</string>
     <string name="providers">AI Providers</string>
@@ -162,8 +167,8 @@
     <string name="models_found">Models found · %1$d</string>
     <string name="notice_encryption">Encryption is unavailable on your computer. Check its keychain before saving secrets.</string>
     <string name="notice_keys">Re-enter these credentials</string>
-    <string name="reply_notices">Reply notifications</string>
-    <string name="reply_ready">Your reply is ready.</string>
+    <string name="reply_notices">Local reply alerts</string>
+    <string name="reply_ready">A reply is ready.</string>
     <string name="notification_settings">System notification settings</string>
     <string name="notification_hint">Notify me when a reply from this computer finishes while Actovia is running in the background. Closing or locking Actovia stops these notifications.</string>
     <string name="notification_blocked">Allow notifications in system settings.</string>
@@ -189,4 +194,19 @@
     <string name="api_key_reentry">Enter the key again to use this provider.</string>
     <string name="no_models_found">No models match your search.</string>
     <string name="backup_busy">Backing up…</string>
+    <string name="push_title">Push notifications from this computer</string>
+    <string name="push_offer">Get notifications from this computer?</string>
+    <string name="push_allow">Turn on</string>
+    <string name="push_later">Not now</string>
+    <string name="push_privacy">Actovia’s relay and Google process the device token, event type, IP address and time. Previews are encrypted on your computer and decrypted on your phone.</string>
+    <string name="push_desktop">Turn on notifications in Settings → Devices on your computer first.</string>
+    <string name="push_failed">Push settings could not sync. Check your computer connection and Google Play services, then try again.</string>
+    <string name="push_test">Test notification</string>
+    <string name="push_scheduled">Scheduled task completed</string>
+    <string name="push_group_complete">Philharmonic task completed</string>
+    <string name="push_group_question">Philharmonic needs your input</string>
+    <string name="push_group_error">Philharmonic task failed</string>
+    <string name="push_disable">Turn off notifications</string>
+    <string name="push_permission">Open Notification Settings</string>
+    <string name="push_chat">A reply is ready.</string>
 </resources>

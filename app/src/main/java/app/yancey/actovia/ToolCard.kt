@@ -1,6 +1,5 @@
 package app.yancey.actovia
 
-import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,16 +14,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 
 @Composable
-internal fun ToolCard(name: String?, call: ToolCall?, result: ToolResult?, photo: String?, api: Transport?, chat: String?) {
+internal fun ToolCard(name: String?, call: ToolCall?, result: ToolResult?, photo: String?, api: Transport?, chat: String?, active: Boolean = true) {
     val colors = MaterialTheme.colorScheme
     val failed = result?.failed == true
     val artifact = result?.artifact
@@ -38,6 +35,7 @@ internal fun ToolCard(name: String?, call: ToolCall?, result: ToolResult?, photo
     val subtitle = when {
         artifact != null -> stringResource(R.string.tool_artifact)
         failed -> stringResource(R.string.tool_failed)
+        result == null && !active -> stringResource(R.string.tool_unfinished)
         else -> result?.summary ?: call?.summary ?: if (result == null) stringResource(R.string.tool_pending) else null
     }
     val icon = when (name) {
@@ -49,7 +47,6 @@ internal fun ToolCard(name: String?, call: ToolCall?, result: ToolResult?, photo
         else -> ImageVector.vectorResource(R.drawable.ic_tools)
     }
     val canExpand = !result?.output.isNullOrEmpty() || !result?.links.isNullOrEmpty() || call?.input != null
-    val context = LocalContext.current
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         color = colors.surfaceContainerLow, border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = .55f))) {
         Column {
@@ -71,19 +68,19 @@ internal fun ToolCard(name: String?, call: ToolCall?, result: ToolResult?, photo
                         stringResource(if (expanded) R.string.tool_collapse else R.string.tool_expand), Modifier.size(20.dp))
                 }
             }
-            if (photo != null) Photo(photo, 312)
+            if (!result?.images.isNullOrEmpty()) {
+                result.images.forEach { frame ->
+                    key(frame) {
+                        MessageImage(api, frame.path()?.takeIf { frame.chat == chat }, frame.ratio,
+                            Modifier.fillMaxWidth(), R.string.generated_image) { it.generatedImage(frame) }
+                    }
+                }
+            } else if (photo != null) Photo(photo, 312)
             if (expanded && canExpand && artifact == null) {
                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = .55f))
                 Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()).padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    result?.links?.take(20)?.forEach { source ->
-                        Column(Modifier.fillMaxWidth().clickable {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, source.link.toUri())) }
-                        }.padding(vertical = 6.dp)) {
-                            Text(source.title, color = colors.secondary, style = MaterialTheme.typography.titleSmall)
-                            Text(source.host, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
+                    result?.links?.take(20)?.forEach { source -> SourceRow(source) }
                     if (call?.input != null && name != "terminal") ToolText(R.string.tool_input, call.input)
                     if (result != null && result.output.isNotBlank()) ToolText(R.string.tool_output, result.output)
                     if (name == "terminal" && result == null && call?.input != null) ToolText(R.string.tool_input, call.input)

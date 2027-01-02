@@ -72,6 +72,35 @@ internal enum class Tone(val title: Int, private val light: List<Long>, private 
     }
 }
 
+internal enum class ThemeMode(val title: Int) {
+    system(R.string.theme_system),
+    light(R.string.theme_light),
+    dark(R.string.theme_dark);
+
+    companion object {
+        fun from(key: String?) = entries.firstOrNull { it.name == key } ?: system
+    }
+}
+
+@Composable
+internal fun ThemeSettings(session: SessionModel) {
+    GroupTitle(R.string.theme_hint)
+    SettingsGroup {
+        Column(Modifier.selectableGroup()) {
+            ThemeMode.entries.forEach { theme ->
+                val chosen = session.theme == theme
+                Row(Modifier.fillMaxWidth().selectable(chosen, enabled = true, role = Role.RadioButton) {
+                    if (!chosen) session.changeTheme(theme)
+                }.heightIn(min = 54.dp).padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(theme.title), Modifier.weight(1f))
+                    if (chosen) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun ToneSettings(state: SettingsState) {
     GroupTitle(R.string.tone_hint)
@@ -130,7 +159,46 @@ internal class ReplyAlerts(private val app: Application, private val computer: S
 }
 
 @Composable
-internal fun NotificationSettings(alerts: ReplyAlerts) {
+private fun enablePush(push: PhonePush): () -> Unit {
+    val context = LocalContext.current
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) push.toggle(true)
+    }
+    return {
+        push.dismiss()
+        when {
+            Build.VERSION.SDK_INT >= 33 &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ->
+                request.launch(Manifest.permission.POST_NOTIFICATIONS)
+            !push.allowed() -> context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+            else -> push.toggle(true)
+        }
+    }
+}
+
+@Composable
+internal fun PhonePushPrompt(work: Workspace, visible: Boolean) {
+    val push = work.push
+    if (!push.supported) return
+    LifecycleResumeEffect(push) {
+        push.refresh()
+        onPauseOrDispose {}
+    }
+    val allow = enablePush(push)
+    if (visible && push.offer) {
+        AlertDialog(onDismissRequest = push::dismiss,
+            title = { Text(stringResource(R.string.push_offer)) },
+            text = { Text(stringResource(R.string.push_privacy)) },
+            confirmButton = { TextButton(onClick = allow) { Text(stringResource(R.string.push_allow)) } },
+            dismissButton = { TextButton(onClick = push::dismiss) { Text(stringResource(R.string.push_later)) } })
+    }
+}
+
+@Composable
+internal fun NotificationSettings(work: Workspace) {
+    val alerts = work.alerts
+    val push = work.push
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(alerts.allowed()) }
     LifecycleResumeEffect(alerts) {
@@ -141,7 +209,16 @@ internal fun NotificationSettings(alerts: ReplyAlerts) {
         if (it) alerts.enable(true)
         allowed = alerts.allowed()
     }
+    val enable = enablePush(push)
     SettingsGroup {
+        if (push.supported) {
+            SettingSwitch(R.string.push_title, push.enabled, enabled = !push.busy,
+                detail = stringResource(R.string.push_privacy)) {
+                if (it) enable() else push.toggle(false)
+            }
+            if (push.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            push.hint?.let { Hint(it) }
+        }
         SettingSwitch(R.string.reply_notices, alerts.enabled && allowed, detail = stringResource(R.string.notification_hint)) {
             if (it && Build.VERSION.SDK_INT >= 33 &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

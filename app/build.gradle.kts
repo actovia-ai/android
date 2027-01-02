@@ -2,6 +2,23 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.gms.google-services") apply false
+}
+
+// Public checkouts can build without the local Firebase project. Only configure
+// variants which have a client for their application id.
+val firebaseVariants = listOf("debug", "release").filter { variant ->
+    val id = "app.yancey.actovia" + if (variant == "debug") ".debug" else ""
+    val config = listOf(file("src/$variant/google-services.json"), file("google-services.json"))
+        .firstOrNull { it.isFile }
+    config != null && Regex(""""package_name"\s*:\s*"${Regex.escape(id)}"""").containsMatchIn(config.readText())
+}
+if (firebaseVariants.isNotEmpty()) {
+    apply(plugin = "com.google.gms.google-services")
+    tasks.configureEach {
+        if (name == "processDebugGoogleServices" && "debug" !in firebaseVariants ||
+            name == "processReleaseGoogleServices" && "release" !in firebaseVariants) enabled = false
+    }
 }
 
 val releaseName = rootProject.file("VERSION").readText().trim()
@@ -59,6 +76,10 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.5.3")
     implementation("io.noties.markwon:core:4.6.2")
+    implementation("io.noties:prism4j:2.0.0") {
+        exclude(group = "org.jetbrains", module = "annotations-java5")
+    }
+    annotationProcessor("io.noties:prism4j-bundler:2.0.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
@@ -68,4 +89,6 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-messaging")
 }
